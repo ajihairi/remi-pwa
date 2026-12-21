@@ -4,6 +4,7 @@ import {
   buildRoundPayload,
   calculateEffectivePlayerTotals,
   calculatePlayerTotals,
+  calculateStandingsByRound,
   getSeatTotals,
   mapRpcError,
   type RoundPlayer,
@@ -209,6 +210,70 @@ describe('calculateEffectivePlayerTotals', () => {
     );
     expect(totals['gp-1']).toBe(0);
     expect(totals['gp-2']).toBe(0);
+  });
+});
+
+describe('calculateStandingsByRound', () => {
+  it('orders players by effective standings after each round and applies resets', () => {
+    const players = [
+      { id: 'A', seat: 1 },
+      { id: 'B', seat: 2 },
+      { id: 'C', seat: 3 },
+      { id: 'D', seat: 4 },
+    ];
+    const rounds = [
+      { id: 'r1', round_number: 1 },
+      { id: 'r2', round_number: 2 },
+    ];
+    const scores = [
+      { round_id: 'r1', game_player_id: 'A', score: 50 },
+      { round_id: 'r1', game_player_id: 'B', score: 10 },
+      { round_id: 'r1', game_player_id: 'C', score: 20 },
+      { round_id: 'r1', game_player_id: 'D', score: 0 },
+      { round_id: 'r2', game_player_id: 'A', score: 120 },
+      { round_id: 'r2', game_player_id: 'B', score: 200 },
+      { round_id: 'r2', game_player_id: 'C', score: 30 },
+      { round_id: 'r2', game_player_id: 'D', score: 250 },
+    ];
+    const resets = [
+      { round_id: 'r2', game_player_id: 'A', reset_amount: 170 },
+      { round_id: 'r2', game_player_id: 'B', reset_amount: 210 },
+    ];
+
+    const standings = calculateStandingsByRound(players, rounds, scores, resets);
+
+    expect(standings.get('r1')?.totals).toEqual({
+      A: 50,
+      B: 10,
+      C: 20,
+      D: 0,
+    });
+    expect(standings.get('r1')?.orderedPlayerIds).toEqual(['A', 'C', 'B', 'D']);
+    expect(standings.get('r2')?.totals).toEqual({
+      A: 0,
+      B: 0,
+      C: 50,
+      D: 250,
+    });
+    expect(standings.get('r2')?.orderedPlayerIds).toEqual(['D', 'C', 'A', 'B']);
+  });
+
+  it('breaks total ties by seat ascending', () => {
+    const players = [
+      { id: 'C', seat: 3 },
+      { id: 'A', seat: 1 },
+      { id: 'B', seat: 2 },
+    ];
+    const standings = calculateStandingsByRound(
+      players,
+      [{ id: 'r1', round_number: 1 }],
+      [
+        { round_id: 'r1', game_player_id: 'A', score: 25 },
+        { round_id: 'r1', game_player_id: 'B', score: 25 },
+        { round_id: 'r1', game_player_id: 'C', score: 25 },
+      ],
+    );
+    expect(standings.get('r1')?.orderedPlayerIds).toEqual(['A', 'B', 'C']);
   });
 });
 

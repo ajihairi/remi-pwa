@@ -6,6 +6,7 @@ import type {
   RoundReset,
   RoundScore,
 } from '@/lib/game/queries';
+import { calculateStandingsByRound } from '@/lib/game/rounds';
 import { playerColor } from './playerColor';
 
 interface RoundListProps {
@@ -46,6 +47,14 @@ export function RoundList({
     perRound.add(reset.game_player_id);
   }
 
+  const standingsByRound = calculateStandingsByRound(
+    sortedPlayers,
+    sortedRounds,
+    scores,
+    resets,
+  );
+  const playerById = new Map(sortedPlayers.map((player) => [player.id, player]));
+
   const latestRoundId = sortedRounds.length
     ? sortedRounds[sortedRounds.length - 1].id
     : null;
@@ -78,6 +87,11 @@ export function RoundList({
           {sortedRounds.map((round) => {
             const perPlayer = scoreMap.get(round.id);
             const roundResets = resetByRound.get(round.id);
+            const orderedPlayers = (
+              standingsByRound.get(round.id)?.orderedPlayerIds ?? []
+            )
+              .map((id) => playerById.get(id))
+              .filter((player): player is GamePlayer => Boolean(player));
 
             return (
               <li
@@ -96,7 +110,7 @@ export function RoundList({
                 </div>
 
                 <ul className="mt-2 flex flex-col gap-1.5">
-                  {sortedPlayers.map((player) => {
+                  {orderedPlayers.map((player, index) => {
                     const value = perPlayer?.get(player.id);
                     const color = playerColor(player.seat);
                     const wasPeuncit = Boolean(roundResets?.has(player.id));
@@ -106,6 +120,9 @@ export function RoundList({
                         key={player.id}
                         className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"
                       >
+                        <span className="w-4 shrink-0 text-center font-mono text-[10px] font-bold text-muted">
+                          {index + 1}
+                        </span>
                         <span
                           aria-hidden="true"
                           className={`h-2.5 w-2.5 shrink-0 rounded-full border border-ink ${color.dot}`}

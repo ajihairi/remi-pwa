@@ -130,6 +130,82 @@ export function calculateEffectivePlayerTotals(
   return totals;
 }
 
+export interface StandingRoundLike {
+  id: string;
+  round_number: number;
+}
+
+export interface RoundScoreWithId extends PlayerScoreLike {
+  round_id: string;
+}
+
+export interface RoundResetWithId extends PlayerResetLike {
+  round_id: string;
+}
+
+export interface RoundStanding {
+  totals: Record<string, number>;
+  orderedPlayerIds: string[];
+}
+
+/**
+ * Computes effective standings after each round (scores minus Peuncit resets
+ * up to and including that round), with players ordered by total descending,
+ * then seat ascending. Used to order players inside each round card by the
+ * standings at that point in the game.
+ */
+export function calculateStandingsByRound(
+  players: Array<{ id: string; seat: number }>,
+  rounds: StandingRoundLike[],
+  scores: RoundScoreWithId[],
+  resets: RoundResetWithId[] = [],
+): Map<string, RoundStanding> {
+  const sortedPlayers = [...players].sort((a, b) => a.seat - b.seat);
+  const sortedRounds = [...rounds].sort(
+    (a, b) => a.round_number - b.round_number,
+  );
+  const totals: Record<string, number> = {};
+  for (const player of sortedPlayers) totals[player.id] = 0;
+
+  const scoresByRound = new Map<string, RoundScoreWithId[]>();
+  for (const entry of scores) {
+    const list = scoresByRound.get(entry.round_id) ?? [];
+    list.push(entry);
+    scoresByRound.set(entry.round_id, list);
+  }
+  const resetsByRound = new Map<string, RoundResetWithId[]>();
+  for (const reset of resets) {
+    const list = resetsByRound.get(reset.round_id) ?? [];
+    list.push(reset);
+    resetsByRound.set(reset.round_id, list);
+  }
+
+  const standings = new Map<string, RoundStanding>();
+  for (const round of sortedRounds) {
+    for (const entry of scoresByRound.get(round.id) ?? []) {
+      if (Object.prototype.hasOwnProperty.call(totals, entry.game_player_id)) {
+        totals[entry.game_player_id] += entry.score;
+      }
+    }
+    for (const reset of resetsByRound.get(round.id) ?? []) {
+      if (Object.prototype.hasOwnProperty.call(totals, reset.game_player_id)) {
+        totals[reset.game_player_id] -= reset.reset_amount;
+      }
+    }
+    const orderedPlayerIds = [...sortedPlayers]
+      .sort(
+        (a, b) =>
+          (totals[b.id] ?? 0) - (totals[a.id] ?? 0) || a.seat - b.seat,
+      )
+      .map((player) => player.id);
+    standings.set(round.id, {
+      totals: { ...totals },
+      orderedPlayerIds,
+    });
+  }
+  return standings;
+}
+
 export function getSeatTotals(
   players: Array<{ id: string; seat: number }>,
   totals: Record<string, number>,

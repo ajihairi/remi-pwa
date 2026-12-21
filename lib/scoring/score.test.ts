@@ -260,6 +260,32 @@ describe('applyPeuncitRound', () => {
     expect(result.finalTotals).toEqual({ 1: 210, 2: 160, 3: 70 });
   });
 
+  it('matches the B-overtaken-by-A example (B=80 -> +25=105 reset by A 75 -> +50=125)', () => {
+    // Round 1 standings: B80, A75, C50, D50.
+    // Round 2 scores: A+50, B+25, C-25, D-40 -> candidates A125, B105, C25, D10.
+    // A overtakes B; B is >=100 and was ahead before -> B resets to 0.
+    const result = applyPeuncitRound(
+      { 1: 75, 2: 80, 3: 50, 4: 50 },
+      { 1: 50, 2: 25, 3: -25, 4: -40 },
+    );
+    expect(result.candidateTotals).toEqual({ 1: 125, 2: 105, 3: 25, 4: 10 });
+    expect(result.resetSeats).toEqual([2]);
+    expect(result.finalTotals).toEqual({ 1: 125, 2: 0, 3: 25, 4: 10 });
+  });
+
+  it('resets B and C when D jumps from 20 to 220 and overtakes them (R1 B25 C25 D20 A15)', () => {
+    // Round 1: A15, B25, C25, D20. Round 2 additions: A86, B90, C100, D200.
+    // Candidates: A101, B115, C125, D220. D was behind B/C before and is ahead
+    // after -> B and C reset. D was already ahead of A before -> A not reset.
+    const result = applyPeuncitRound(
+      { 1: 15, 2: 25, 3: 25, 4: 20 },
+      { 1: 86, 2: 90, 3: 100, 4: 200 },
+    );
+    expect(result.candidateTotals).toEqual({ 1: 101, 2: 115, 3: 125, 4: 220 });
+    expect(result.resetSeats).toEqual([2, 3]);
+    expect(result.finalTotals).toEqual({ 1: 101, 2: 0, 3: 0, 4: 220 });
+  });
+
   it('skips peuncit when no one reaches threshold', () => {
     const result = applyPeuncitRound(
       { 1: 40, 2: 10 },
