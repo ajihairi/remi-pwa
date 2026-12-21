@@ -21,3 +21,5 @@ export default function HistoryPage({
 
   return <HistoryPanel initialCommunityId={initialCommunityId} />;
 }
+
+export const runtime = 'edge';

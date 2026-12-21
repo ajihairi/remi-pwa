@@ -24,3 +24,5 @@ export default function LoginPage({
 
   return <AuthForm nextPath={nextPath} />;
 }
+
+export const runtime = 'edge';

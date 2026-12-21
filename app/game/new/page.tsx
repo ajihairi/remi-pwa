@@ -10,3 +10,5 @@ export const metadata: Metadata = {
 export default function NewGamePage() {
   return <SetupForm />;
 }
+
+export const runtime = 'edge';

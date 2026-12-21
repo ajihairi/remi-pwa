@@ -108,6 +108,22 @@ Postgres (RLS and SECURITY DEFINER RPCs), Vitest + Testing Library.
 
    Open [http://localhost:3000](http://localhost:3000).
 
+## Deploy ke Cloudflare Pages (`pages.dev`)
+
+Branch production Cloudflare: `site/remikopjan`. Konfigurasi memakai
+`@cloudflare/next-on-pages` + `wrangler.toml` (`nodejs_compat`).
+
+```bash
+npm run pages:build
+npm run pages:deploy
+```
+
+Build command Cloudflare Pages (Git integration): `npm run pages:build`
+(atau `npx @cloudflare/next-on-pages@1`), output directory
+`.vercel/output/static`, env build `NEXT_PUBLIC_SUPABASE_URL` dan
+`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Semua route server sudah memakai
+Edge Runtime (`export const runtime = 'edge'`).
+
 ## PWA notes
 
 - `public/manifest.webmanifest` and `public/icons/` provide the installable

@@ -10,3 +10,5 @@ export const metadata: Metadata = {
 export default function LeaderboardPage() {
   return <LeaderboardPanel />;
 }
+
+export const runtime = 'edge';

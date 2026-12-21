@@ -10,3 +10,5 @@ export const metadata: Metadata = {
 export default function JoinPage({ params }: { params: { code: string } }) {
   return <JoinForm code={params.code} />;
 }
+
+export const runtime = 'edge';

@@ -10,3 +10,5 @@ export const metadata: Metadata = {
 export default function GamePage({ params }: { params: { id: string } }) {
   return <ScoreBoard gameId={params.id} />;
 }
+
+export const runtime = 'edge';

@@ -10,3 +10,5 @@ export const metadata: Metadata = {
 export default function CommunityPage() {
   return <CommunityPanel />;
 }
+
+export const runtime = 'edge';
