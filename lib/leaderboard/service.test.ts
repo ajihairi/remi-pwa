@@ -109,6 +109,7 @@ const finishedGame: HistoryGameRow = {
   target_score: 500,
   join_code: null,
   host_playing: true,
+  max_players: 2,
   started_at: '2026-12-20T10:00:00.000Z',
   finished_at: '2026-12-20T11:00:00.000Z',
   created_at: '2026-12-20T09:00:00.000Z',
@@ -125,6 +126,7 @@ const activeGame: HistoryGameRow = {
   target_score: 500,
   join_code: 'ABC234',
   host_playing: true,
+  max_players: 4,
   started_at: '2026-12-21T10:00:00.000Z',
   finished_at: null,
   created_at: '2026-12-21T09:00:00.000Z',
@@ -287,7 +289,7 @@ describe('formatLeaderboardRows', () => {
     expect(formatted.map((row) => row.rank_position)).toEqual([1, 2]);
   });
 
-  it('normalizes negative or NaN counts to zero', () => {
+  it('preserves negative total_points while normalizing invalid counts', () => {
     const formatted = formatLeaderboardRows([
       {
         ...leaderboardRows[0],
@@ -296,11 +298,47 @@ describe('formatLeaderboardRows', () => {
         total_points: -50,
         rank_position: 1,
       },
+      {
+        ...leaderboardRows[0],
+        community_player_id: 'cp-negative-nan',
+        display_name: 'NaN Points',
+        games_played: 1,
+        wins: 0,
+        total_points: Number.NaN,
+        rank_position: 2,
+      },
     ]);
 
     expect(formatted[0].games_played).toBe(0);
     expect(formatted[0].wins).toBe(0);
-    expect(formatted[0].total_points).toBe(0);
+    expect(formatted[0].total_points).toBe(-50);
+    expect(formatted[1].total_points).toBe(0);
+  });
+
+  it('sorts negative total_points below positive points on fallback', () => {
+    const formatted = formatLeaderboardRows([
+      {
+        ...leaderboardRows[0],
+        community_player_id: 'cp-negative',
+        display_name: 'Minus',
+        wins: 1,
+        total_points: -100,
+        games_played: 2,
+        rank_position: Number.NaN,
+      },
+      {
+        ...leaderboardRows[0],
+        community_player_id: 'cp-positive',
+        display_name: 'Plus',
+        wins: 1,
+        total_points: 100,
+        games_played: 2,
+        rank_position: Number.NaN,
+      },
+    ]);
+
+    expect(formatted.map((row) => row.display_name)).toEqual(['Plus', 'Minus']);
+    expect(formatted.map((row) => row.total_points)).toEqual([100, -100]);
   });
 });
 
@@ -308,6 +346,22 @@ describe('formatHistoryDate', () => {
   it('formats ISO timestamps with Indonesian month abbreviations', () => {
     expect(formatHistoryDate('2026-12-21T12:00:00.000Z')).toBe('21 Des 2026');
     expect(formatHistoryDate('2026-05-03T12:00:00.000Z')).toBe('3 Mei 2026');
+  });
+
+  it('uses Asia/Jakarta local date for WIB early-morning timestamps', () => {
+    // 17:30 UTC = 00:30 WIB on 21 Dec, not 20 Dec.
+    expect(formatHistoryDate('2026-12-20T17:30:00.000Z')).toBe('21 Des 2026');
+    // 16:59:59 UTC = 23:59:59 WIB on 20 Dec.
+    expect(formatHistoryDate('2026-12-20T16:59:59.000Z')).toBe('20 Des 2026');
+  });
+
+  it('accepts an explicit timezone for deterministic formatting', () => {
+    expect(formatHistoryDate('2026-12-20T17:30:00.000Z', 'UTC')).toBe(
+      '20 Des 2026',
+    );
+    expect(formatHistoryDate('2026-12-20T17:30:00.000Z', 'Asia/Jakarta')).toBe(
+      '21 Des 2026',
+    );
   });
 
   it('returns fallback for empty or invalid dates', () => {

@@ -155,7 +155,37 @@ export function SetupForm() {
     };
   }, [communityId]);
 
+  // When the host plays and exactly one roster entry matches the host name
+  // case-insensitively, preselect it so the host counts on the community
+  // leaderboard. An explicit "Tidak ditautkan" ("") is preserved.
+  useEffect(() => {
+    if (!communityId || !hostPlaying || rosterLoading || rosterError) return;
+    if (mapping[1] !== undefined || roster.length === 0) return;
+    const normalizedHost = hostName.trim().toLowerCase();
+    const matches = roster.filter(
+      (entry) => entry.display_name.trim().toLowerCase() === normalizedHost,
+    );
+    if (matches.length !== 1) return;
+    const matchId = matches[0].id;
+    setMapping((previous) =>
+      previous[1] !== undefined ? previous : { ...previous, 1: matchId },
+    );
+  }, [
+    communityId,
+    hostPlaying,
+    hostName,
+    mapping,
+    roster,
+    rosterLoading,
+    rosterError,
+  ]);
+
   const isOnline = mode === 'online';
+  const hostRosterMatches = roster.filter(
+    (entry) =>
+      entry.display_name.trim().toLowerCase() ===
+      hostName.trim().toLowerCase(),
+  );
   const parsedCustomTarget = Number(customTarget.trim());
   const targetScore =
     targetChoice === 'custom'
@@ -178,15 +208,32 @@ export function SetupForm() {
 
   function handleHostPlayingChange(next: boolean) {
     setHostPlaying(next);
+    if (next) {
+      // Drop a seat-1 roster mapping that does not match the host's name.
+      setMapping((previous) => {
+        const selected = previous[1];
+        if (!selected) return previous;
+        const entry = roster.find((item) => item.id === selected);
+        const normalizedHost = hostName.trim().toLowerCase();
+        if (
+          entry &&
+          entry.display_name.trim().toLowerCase() === normalizedHost
+        ) {
+          return previous;
+        }
+        const rest = { ...previous };
+        delete rest[1];
+        return rest;
+      });
+    }
     if (!next && !(names[0] ?? '').trim()) {
       updateName(1, hostName);
     }
   }
 
   function handleMappingChange(seat: number, rosterId: string) {
-    if (seat === 1 && hostPlaying) return;
     setMapping((previous) => ({ ...previous, [seat]: rosterId }));
-    if (rosterId) {
+    if (rosterId && !(seat === 1 && hostPlaying)) {
       const player = roster.find((entry) => entry.id === rosterId);
       if (player) updateName(seat, player.display_name);
     }
@@ -483,7 +530,9 @@ export function SetupForm() {
                   <p className="mt-0.5 text-xs leading-snug text-muted">
                     {hostPlaying
                       ? 'Kamu duduk di kursi 1.'
-                      : 'Kamu hanya mencatat skor; semua kursi diisi nama manual.'}
+                      : isOnline
+                        ? 'Kamu hanya mencatat skor; kursi bisa dibiarkan kosong untuk pemain yang join lewat kode.'
+                        : 'Kamu hanya mencatat skor; semua kursi diisi nama manual.'}
                   </p>
                 </div>
                 <button
@@ -528,6 +577,11 @@ export function SetupForm() {
                   const value = isLockedHost
                     ? hostName
                     : (names[seat - 1] ?? '');
+                  const lockedHostRosterId = hostRosterMatches.some(
+                    (entry) => entry.id === rosterId,
+                  )
+                    ? rosterId
+                    : '';
 
                   return (
                     <div key={seat}>
@@ -551,7 +605,13 @@ export function SetupForm() {
                         id={inputId}
                         type="text"
                         autoComplete="off"
-                        placeholder={isLockedHost ? hostName : 'Nama pemain'}
+                        placeholder={
+                          isLockedHost
+                            ? hostName
+                            : isOnline
+                              ? 'Kosong — diisi saat join'
+                              : 'Nama pemain'
+                        }
                         value={value}
                         disabled={submitting || isLockedHost || mapped}
                         onChange={(event) => updateName(seat, event.target.value)}
@@ -562,6 +622,47 @@ export function SetupForm() {
                           Nama host diambil dari profilmu dan tidak dapat
                           diubah di sini.
                         </p>
+                      ) : isOnline ? (
+                        <p className="mt-1 text-xs leading-snug text-muted">
+                          Biarkan kosong untuk kursi terbuka; pemain lain
+                          dapat bergabung lewat kode.
+                        </p>
+                      ) : null}
+
+                      {isLockedHost &&
+                      communityId &&
+                      !rosterLoading &&
+                      !rosterError &&
+                      roster.length > 0 ? (
+                        <div className="mt-2">
+                          <label
+                            htmlFor={`roster-map-${seat}`}
+                            className="mb-1 block text-xs font-bold text-muted"
+                          >
+                            Petakan ke roster kursi {seat} (opsional)
+                          </label>
+                          <select
+                            id={`roster-map-${seat}`}
+                            value={lockedHostRosterId}
+                            disabled={submitting || hostRosterMatches.length === 0}
+                            onChange={(event) =>
+                              handleMappingChange(seat, event.target.value)
+                            }
+                            className={`${inputBaseClass} font-semibold`}
+                          >
+                            <option value="">Tidak ditautkan</option>
+                            {hostRosterMatches.map((player) => (
+                              <option key={player.id} value={player.id}>
+                                {player.display_name}
+                              </option>
+                            ))}
+                          </select>
+                          <p className="mt-1 text-xs leading-snug text-muted">
+                            {hostRosterMatches.length === 0
+                              ? 'Belum ada nama roster yang cocok dengan nama host.'
+                              : 'Hanya roster dengan nama yang sama dengan host yang dapat ditautkan.'}
+                          </p>
+                        </div>
                       ) : null}
 
                       {!isLockedHost &&

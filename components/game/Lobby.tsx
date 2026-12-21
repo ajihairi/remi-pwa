@@ -7,7 +7,6 @@ import { playerColor } from './playerColor';
 type CopiedKind = 'code' | 'link' | null;
 
 const SEATS = [1, 2, 3, 4] as const;
-
 const primaryButtonClass =
   'inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border-2 border-ink bg-felt px-4 py-3 text-base font-bold text-paper shadow-[4px_4px_0_0_#1A1612] transition active:translate-x-0.5 active:translate-y-0.5 active:shadow-none disabled:cursor-not-allowed disabled:opacity-60 disabled:active:translate-x-0 disabled:active:translate-y-0 disabled:active:shadow-[4px_4px_0_0_#1A1612] motion-reduce:transition-none';
 
@@ -19,19 +18,22 @@ export interface LobbyProps {
   players: GamePlayer[];
   isHost: boolean;
   starting: boolean;
+  maxPlayers?: number;
   onStart: () => void;
 }
 
 /**
- * Online lobby panel: join code with copy/share actions, four seat slots,
- * host start control, and a waiting state for joiners. Seat updates and the
- * transition to the active scoreboard are driven by the parent via realtime.
+ * Online lobby panel: join code with copy/share actions, seat slots capped to
+ * the game's max_players, host start control, and a waiting state for joiners.
+ * Seat updates and the transition to the active scoreboard are driven by the
+ * parent via realtime.
  */
 export function Lobby({
   joinCode,
   players,
   isHost,
   starting,
+  maxPlayers = 4,
   onStart,
 }: LobbyProps) {
   const [copied, setCopied] = useState<CopiedKind>(null);
@@ -47,7 +49,11 @@ export function Lobby({
 
   const sortedPlayers = [...players].sort((a, b) => a.seat - b.seat);
   const playerBySeat = new Map(sortedPlayers.map((player) => [player.seat, player]));
-  const canStart = sortedPlayers.length >= 2 && sortedPlayers.length <= 4;
+  const seatCount = Number.isFinite(maxPlayers)
+    ? Math.min(4, Math.max(2, Math.trunc(maxPlayers)))
+    : 4;
+  const seats = SEATS.slice(0, seatCount);
+  const canStart = sortedPlayers.length >= 2 && sortedPlayers.length <= seatCount;
 
   function flashCopied(kind: CopiedKind) {
     setCopyError(null);
@@ -172,10 +178,10 @@ export function Lobby({
 
       <div className="mt-3">
         <p className="text-sm font-bold text-ink">
-          Pemain di lobby ({sortedPlayers.length}/4)
+          Pemain di lobby ({sortedPlayers.length}/{seatCount})
         </p>
         <ul className="mt-2 flex flex-col gap-1.5">
-          {SEATS.map((seat) => {
+          {seats.map((seat) => {
             const player = playerBySeat.get(seat);
 
             if (!player) {
@@ -253,7 +259,8 @@ export function Lobby({
           </button>
           {!canStart ? (
             <p className="mt-2 text-xs leading-relaxed text-muted">
-              Minimal 2 pemain dan maksimal 4 pemain untuk memulai game.
+              Minimal 2 pemain dan maksimal {seatCount} pemain untuk memulai
+              game.
             </p>
           ) : null}
         </div>

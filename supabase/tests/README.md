@@ -7,8 +7,10 @@ supabase db push --linked --yes
 supabase migration list --linked
 ```
 
-The migration `20261221000000_init_remi.sql` must appear with matching local and remote
-versions. Anonymous sign-ins must be enabled for guest sessions (Dashboard > Authentication >
+All migrations in `supabase/migrations/` must appear with matching local and remote
+versions, including `20261221030000_game_max_players.sql` (seat capacity enforced by
+`join_game_by_code` / `start_game`). Anonymous sign-ins must be enabled for guest
+sessions (Dashboard > Authentication >
 Providers > Anonymous sign-ins, or Management API
 `PATCH /v1/projects/<ref>/config/auth` with `{"external_anonymous_users_enabled":true}`).
 

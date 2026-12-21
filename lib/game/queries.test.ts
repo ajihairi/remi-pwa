@@ -93,6 +93,7 @@ const game: Game = {
   target_score: 500,
   join_code: 'ABC234',
   host_playing: true,
+  max_players: 4,
   started_at: '2026-12-21T00:00:00.000Z',
   finished_at: null,
   created_at: '2026-12-21T00:00:00.000Z',

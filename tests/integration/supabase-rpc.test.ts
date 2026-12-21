@@ -558,8 +558,72 @@ describeIf('Supabase RPCs and RLS (integration)', () => {
 
       const cG2 = await C.client.from('games').select('id').eq('id', g2Id);
       expect(cG2.data).toEqual([]);
-      const cResults = await C.client.from('game_results').select('game_id').eq('game_id', g2Id);
+      const cResults = await C.client
+        .from('game_results')
+        .select('game_id')
+        .eq('game_id', g2Id);
       expect(cResults.data).toEqual([]);
+    },
+    TIMEOUT
+  );
+
+  it(
+    'online lobby respects max_players: open seat join succeeds and extra join rejects game_full',
+    async () => {
+      const host = await signInAnon();
+      const joiner = await signInAnon();
+      const extra = await signInAnon();
+      const code = suffix();
+
+      const { data: game, error: gameError } = await host.client
+        .from('games')
+        .insert({
+          host_user_id: host.userId,
+          mode: 'online',
+          status: 'lobby',
+          score_mode: 'free',
+          target_score: 500,
+          join_code: code,
+          host_playing: true,
+          max_players: 2,
+        })
+        .select()
+        .single();
+      expect(gameError).toBeNull();
+      expect(game?.max_players).toBe(2);
+
+      const { data: hostRow, error: hostRowError } = await host.client
+        .from('game_players')
+        .insert({
+          game_id: game.id,
+          seat: 1,
+          display_name: `Host-${runId}`,
+          user_id: host.userId,
+          is_host: true,
+        })
+        .select()
+        .single();
+      expect(hostRowError).toBeNull();
+      expect(hostRow).toBeTruthy();
+
+      const joined = await joiner.client.rpc('join_game_by_code', {
+        p_join_code: code,
+        p_display_name: `Joiner-${runId}`,
+      });
+      expect(joined.error).toBeNull();
+      expect(joined.data.seat).toBe(2);
+
+      const blocked = await extra.client.rpc('join_game_by_code', {
+        p_join_code: code,
+        p_display_name: `Extra-${runId}`,
+      });
+      expect(blocked.error?.message).toContain('game_full');
+
+      const started = await host.client.rpc('start_game', {
+        p_game_id: game.id,
+      });
+      expect(started.error).toBeNull();
+      expect(started.data.status).toBe('active');
     },
     TIMEOUT
   );

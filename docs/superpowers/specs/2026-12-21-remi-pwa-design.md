@@ -100,7 +100,7 @@ Not generic SaaS. Think warm paper scorecard on a warung card table: tactile, pl
   - Home: oversized "Remi" wordmark, big primary action "Buat Game", secondary Join Game / Leaderboard / History; bottom nav or thumb-reachable action bar; community pill at top.
   - Setup: player count segmented control 2–4, "Host ikut main?" toggle, stacked name inputs with big touch targets, score mode toggle (Bebas / Kelipatan 5), target chip selector 500/1000/custom multiple 500, sticky bottom "Mulai" CTA.
   - Scoreboard: sticky total header (player color dots + totals + target progress), round list cards/rows, floating "+ Round" button opening bottom sheet; bottom sheet inputs with +/- steppers respecting step 5 and numeric keypad; "Simpan Round" full-width CTA; undo/end game overflow menu.
-  - Lobby (online): join code + copy/share, seat slots with filled names, waiting state, host "Mulai Game" button enabled when 2–4 seats filled.
+  - Lobby (online): join code + copy/share, seat slots (up to `games.max_players` total) with filled or open names, waiting state, host "Mulai Game" button enabled when 2..`max_players` seats filled.
   - Tie dialog: bottom-sheet/modal "Skor seri — Selesai (shared win)" vs "Lanjut 1 round extra".
   - Leaderboard: rank medals/numbers, community switcher, player rows with games/wins/points.
 - **Motion:** one orchestrated entry — staggered card-deal rise on home/setup; bottom sheet slide/spring; score number roll/pop on save; subtle press scale. Respect `prefers-reduced-motion`; CSS-first, no heavy animation lib.
@@ -117,7 +117,7 @@ Not generic SaaS. Think warm paper scorecard on a warung card table: tactile, pl
 - `communities`: `id uuid pk`, `name text`, `slug text unique`, `owner_id uuid -> profiles`, `invite_code text unique`, `created_at`.
 - `community_members`: `community_id uuid`, `user_id uuid -> profiles`, `role text` (`owner`/`member`), `joined_at`; pk `(community_id, user_id)`.
 - `community_players` (roster, no account required): `id uuid pk`, `community_id uuid`, `display_name text`, `user_id uuid nullable -> profiles` (linked/claimed account, must be a community member), `created_by uuid`, `created_at`; unique `(community_id, lower(display_name))` recommended.
-- `games`: `id uuid pk`, `host_user_id uuid -> profiles`, `community_id uuid nullable`, `mode text` (`local`/`online`), `status text` (`lobby`/`active`/`finished`/`abandoned`), `score_mode text` (`free`/`step5`), `target_score integer` (check multiple of 500, > 0), `join_code text nullable unique` (online only), `host_playing boolean`, `started_at`, `finished_at`, `created_at`.
+- `games`: `id uuid pk`, `host_user_id uuid -> profiles`, `community_id uuid nullable`, `mode text` (`local`/`online`), `status text` (`lobby`/`active`/`finished`/`abandoned`), `score_mode text` (`free`/`step5`), `target_score integer` (check multiple of 500, > 0), `join_code text nullable unique` (online only), `host_playing boolean`, `max_players integer` (2–4, default 4), `started_at`, `finished_at`, `created_at`.
 - `game_players`: `id uuid pk`, `game_id uuid`, `seat integer` (1–4), `display_name text`, `community_player_id uuid nullable`, `user_id uuid nullable` (linked account or joined participant auth id), `is_host boolean`, `joined_at`, `created_at`; unique `(game_id, seat)`.
 - `rounds`: `id uuid pk`, `game_id uuid`, `round_number integer`, `created_by uuid nullable`, `created_at`; unique `(game_id, round_number)`.
 - `round_scores`: `round_id uuid`, `game_player_id uuid`, `score integer`, pk `(round_id, game_player_id)`.
@@ -127,11 +127,11 @@ Totals and winner are derived from `round_scores`. Leaderboard is a view/query a
 
 ### Multiplayer seats & identity
 
-- Host creates online game with 2–4 total seats. If `host_playing`, host occupies seat 1; otherwise seats are open for joiners and/or host-filled guest names.
+- Host creates online game with 2–4 total seats (`games.max_players`). Local games require all seat names upfront; online games may leave non-host seats blank/open (even all seats when host is not playing). If `host_playing`, host occupies seat 1; otherwise seats are open for joiners and/or host-filled guest names.
 - Guests and joiners use Supabase anonymous auth (`signInAnonymously`) to get stable `auth.uid`; registered account not required to join as player.
-- Join flow: joiner opens `/join/[code]` → enters username → RPC `join_game_by_code(code, display_name)` validates `status = lobby`, claims next open seat (or explicit seat), rejects when full/started, records `game_players.user_id = auth.uid()`.
-- Host can also fill remaining seat names manually before start.
-- Start requires 2–4 seats filled; host clicks "Mulai Game" → `status = active`.
+- Join flow: joiner opens `/join/[code]` → enters username → RPC `join_game_by_code(code, display_name)` validates `status = lobby`, claims next open seat among 1..`max_players` (or explicit seat), rejects when full/started, records `game_players.user_id = auth.uid()`.
+- Host can also fill remaining seat names manually before start, and only filled seats get `game_players` rows at creation.
+- Start requires 2..`max_players` seats filled (within seats 1..`max_players`); host clicks "Mulai Game" → `status = active`.
 - During active/finished game, joiners have read-only realtime access to scoreboard; host is sole scorekeeper.
 
 ### RLS / access

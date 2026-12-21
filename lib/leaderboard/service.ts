@@ -87,6 +87,14 @@ function toCount(value: unknown): number {
   return Math.trunc(numeric);
 }
 
+// Points may be negative (round scores allow negatives), so only invalid
+// numbers are normalized; magnitude sign is preserved for sorting/display.
+function toSignedCount(value: unknown): number {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) return 0;
+  return Math.trunc(numeric);
+}
+
 function toValidRank(value: unknown): number | null {
   const numeric = Number(value);
   if (!Number.isInteger(numeric) || numeric < 1) return null;
@@ -116,7 +124,7 @@ export function formatLeaderboardRows(
     ...row,
     games_played: toCount(row.games_played),
     wins: toCount(row.wins),
-    total_points: toCount(row.total_points),
+    total_points: toSignedCount(row.total_points),
   }));
 
   const ranks = normalized.map((row) => toValidRank(row.rank_position));
@@ -164,14 +172,54 @@ export function sortHistory(games: GameSummary[]): GameSummary[] {
   });
 }
 
-export function formatHistoryDate(iso: string | null | undefined): string {
+export const DEFAULT_HISTORY_TIME_ZONE = 'Asia/Jakarta';
+
+function getDatePartsInTimeZone(
+  date: Date,
+  timeZone: string,
+): { day: number; monthIndex: number; year: number } {
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+    }).formatToParts(date);
+    const day = Number(parts.find((part) => part.type === 'day')?.value);
+    const month = Number(parts.find((part) => part.type === 'month')?.value);
+    const year = Number(parts.find((part) => part.type === 'year')?.value);
+    if (
+      Number.isInteger(day) &&
+      Number.isInteger(month) &&
+      Number.isInteger(year)
+    ) {
+      return { day, monthIndex: month - 1, year };
+    }
+  } catch {
+    // Fall through to UTC for an invalid timezone.
+  }
+  return {
+    day: date.getUTCDate(),
+    monthIndex: date.getUTCMonth(),
+    year: date.getUTCFullYear(),
+  };
+}
+
+/**
+ * Formats a history timestamp as an Indonesian date in the app's local
+ * timezone (WIB / Asia/Jakarta by default) so late-night UTC timestamps do
+ * not display on the previous day.
+ */
+export function formatHistoryDate(
+  iso: string | null | undefined,
+  timeZone: string = DEFAULT_HISTORY_TIME_ZONE,
+): string {
   if (!iso) return 'Tanggal tidak tersedia';
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return 'Tanggal tidak tersedia';
 
-  const day = date.getUTCDate();
-  const month = MONTH_NAMES[date.getUTCMonth()] ?? '';
-  const year = date.getUTCFullYear();
+  const { day, monthIndex, year } = getDatePartsInTimeZone(date, timeZone);
+  const month = MONTH_NAMES[monthIndex] ?? '';
   return `${day} ${month} ${year}`;
 }
 

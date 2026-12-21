@@ -177,6 +177,7 @@ describe('createGame', () => {
         'host_playing',
         'host_user_id',
         'join_code',
+        'max_players',
         'mode',
         'score_mode',
         'started_at',
@@ -193,6 +194,7 @@ describe('createGame', () => {
       target_score: 500,
       join_code: null,
       host_playing: true,
+      max_players: 2,
     });
     expect(typeof gamePayload.started_at).toBe('string');
     expect(Number.isNaN(Date.parse(String(gamePayload.started_at)))).toBe(false);
@@ -261,10 +263,93 @@ describe('createGame', () => {
     );
     expect(gamePayload.mode).toBe('online');
     expect(gamePayload.status).toBe('lobby');
+    expect(gamePayload.max_players).toBe(2);
     expect(gamePayload.started_at).toBeNull();
     expect(String(gamePayload.join_code)).toMatch(
       /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/,
     );
+  });
+
+  it('inserts only filled seats and persists max_players for an online lobby with open seats', async () => {
+    const { client, calls } = createFakeClient({
+      tables: {
+        games: (ops) => {
+          const payload = payloadFor<Record<string, unknown>>(ops, 'games', 'insert');
+          return {
+            data: { id: 'game-open', created_at: '2026-12-21T00:00:00.000Z', ...payload },
+            error: null,
+          };
+        },
+        game_players: { data: null, error: null },
+      },
+    });
+
+    await createGame(
+      client,
+      baseInput({
+        mode: 'online',
+        hostPlaying: false,
+        players: [
+          { seat: 1, displayName: 'Andi' },
+          { seat: 2, displayName: '' },
+          { seat: 3, displayName: 'Citra' },
+        ],
+      }),
+    );
+
+    const gamePayload = payloadFor<Record<string, unknown>>(
+      calls,
+      'games',
+      'insert',
+    );
+    expect(gamePayload.mode).toBe('online');
+    expect(gamePayload.status).toBe('lobby');
+    expect(gamePayload.max_players).toBe(3);
+
+    const playerRows = payloadFor<Array<Record<string, unknown>>>(
+      calls,
+      'game_players',
+      'insert',
+    );
+    expect(playerRows).toHaveLength(2);
+    expect(playerRows.map((row) => row.seat)).toEqual([1, 3]);
+    expect(playerRows.map((row) => row.display_name)).toEqual(['Andi', 'Citra']);
+    expect(playerRows.every((row) => row.user_id === null)).toBe(true);
+  });
+
+  it('skips game_players insert when all online seats are open', async () => {
+    const { client, calls } = createFakeClient({
+      tables: {
+        games: (ops) => {
+          const payload = payloadFor<Record<string, unknown>>(ops, 'games', 'insert');
+          return {
+            data: { id: 'game-all-open', created_at: '2026-12-21T00:00:00.000Z', ...payload },
+            error: null,
+          };
+        },
+      },
+    });
+
+    const created = await createGame(
+      client,
+      baseInput({
+        mode: 'online',
+        hostPlaying: false,
+        players: [
+          { seat: 1, displayName: '' },
+          { seat: 2, displayName: '   ' },
+        ],
+      }),
+    );
+
+    expect(created.id).toBe('game-all-open');
+    const gamePayload = payloadFor<Record<string, unknown>>(
+      calls,
+      'games',
+      'insert',
+    );
+    expect(gamePayload.max_players).toBe(2);
+    expect(callsFor(calls, 'game_players', 'insert')).toHaveLength(0);
   });
 
   it('makes all seats manual when host is not playing', async () => {

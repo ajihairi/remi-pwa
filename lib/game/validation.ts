@@ -117,7 +117,13 @@ export function validateGameSetup(input: GameSetupInput): GameSetupValidation {
 
   for (const player of players) {
     const name = (player.displayName ?? '').trim();
+    const isLockedHostSeat = input.hostPlaying && player.seat === 1;
     if (!name) {
+      // Online rooms may keep non-host seats open for joiners; local games
+      // require every seat to be named before starting.
+      if (input.mode === 'online' && !isLockedHostSeat) {
+        continue;
+      }
       errors.push(
         `Nama pemain kursi ${player.seat ?? '?'} wajib diisi.`,
       );

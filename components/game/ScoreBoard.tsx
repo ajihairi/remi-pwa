@@ -809,6 +809,7 @@ export function ScoreBoard({ gameId }: { gameId: string }) {
             players={players}
             isHost={isHost}
             starting={starting}
+            maxPlayers={game.max_players}
             onStart={() => {
               void handleStartGame();
             }}

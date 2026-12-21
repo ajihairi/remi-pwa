@@ -26,6 +26,7 @@ export interface Game {
   target_score: number;
   join_code: string | null;
   host_playing: boolean;
+  max_players: number;
   started_at: string | null;
   finished_at: string | null;
   created_at: string;
@@ -161,6 +162,7 @@ export async function createGame(
     target_score: resolvedInput.targetScore,
     join_code: isOnline ? createJoinCode() : null,
     host_playing: resolvedInput.hostPlaying,
+    max_players: sortedPlayers.length,
     started_at: isOnline ? null : now,
   };
 
@@ -179,32 +181,41 @@ export async function createGame(
 
   const game = gameData as Game;
 
-  const playerRows: GamePlayerRow[] = sortedPlayers.map((player) => {
-    const isHostSeat = resolvedInput.hostPlaying && player.seat === 1;
-    return {
-      game_id: game.id,
-      seat: player.seat,
-      display_name: isHostSeat ? resolvedHostName : player.displayName.trim(),
-      community_player_id: communityId
-        ? (player.communityPlayerId ?? null)
-        : null,
-      user_id: isHostSeat ? session.userId : null,
-      is_host: isHostSeat,
-    };
-  });
+  // Online host-not-playing lobbies may start with every seat open; only
+  // insert rows for seats that already have a name (or the playing host seat).
+  const playerRows: GamePlayerRow[] = sortedPlayers
+    .filter((player) => {
+      const isHostSeat = resolvedInput.hostPlaying && player.seat === 1;
+      return isHostSeat || player.displayName.trim().length > 0;
+    })
+    .map((player) => {
+      const isHostSeat = resolvedInput.hostPlaying && player.seat === 1;
+      return {
+        game_id: game.id,
+        seat: player.seat,
+        display_name: isHostSeat ? resolvedHostName : player.displayName.trim(),
+        community_player_id: communityId
+          ? (player.communityPlayerId ?? null)
+          : null,
+        user_id: isHostSeat ? session.userId : null,
+        is_host: isHostSeat,
+      };
+    });
 
-  const { error: playersError } = await client
-    .from('game_players')
-    .insert(playerRows);
+  if (playerRows.length > 0) {
+    const { error: playersError } = await client
+      .from('game_players')
+      .insert(playerRows);
 
-  if (playersError) {
-    // Best-effort cleanup so a failed setup does not leave an empty game.
-    try {
-      await client.from('games').delete().eq('id', game.id);
-    } catch {
-      // Ignore cleanup failures.
+    if (playersError) {
+      // Best-effort cleanup so a failed setup does not leave an empty game.
+      try {
+        await client.from('games').delete().eq('id', game.id);
+      } catch {
+        // Ignore cleanup failures.
+      }
+      throw mapWriteError(playersError, 'Gagal menambahkan pemain.');
     }
-    throw mapWriteError(playersError, 'Gagal menambahkan pemain.');
   }
 
   return game;

@@ -151,6 +151,109 @@ describe('validateGameSetup', () => {
     });
   });
 
+  describe('online open seats', () => {
+    it('accepts blank non-host seats in online mode', () => {
+      expect(
+        validateGameSetup(
+          baseInput({
+            mode: 'online',
+            hostPlaying: true,
+            hostDisplayName: 'Budi',
+            players: [
+              { seat: 1, displayName: 'Budi' },
+              { seat: 2, displayName: '' },
+            ],
+          }),
+        ),
+      ).toEqual({ ok: true });
+
+      expect(
+        validateGameSetup(
+          baseInput({
+            mode: 'online',
+            hostPlaying: false,
+            players: [
+              { seat: 1, displayName: '' },
+              { seat: 2, displayName: '   ' },
+            ],
+          }),
+        ),
+      ).toEqual({ ok: true });
+    });
+
+    it('accepts partially filled online seats and still validates filled names', () => {
+      expect(
+        validateGameSetup(
+          baseInput({
+            mode: 'online',
+            hostPlaying: true,
+            hostDisplayName: 'Budi',
+            players: [
+              { seat: 1, displayName: 'Budi' },
+              { seat: 2, displayName: '' },
+              { seat: 3, displayName: 'Siti' },
+            ],
+          }),
+        ),
+      ).toEqual({ ok: true });
+
+      expect(
+        validateGameSetup(
+          baseInput({
+            mode: 'online',
+            hostPlaying: false,
+            players: [
+              { seat: 1, displayName: 'Andi' },
+              { seat: 2, displayName: ' andi ' },
+            ],
+          }),
+        ).ok,
+      ).toBe(false);
+
+      expect(
+        validateGameSetup(
+          baseInput({
+            mode: 'online',
+            hostPlaying: false,
+            players: [
+              { seat: 1, displayName: 'x'.repeat(41) },
+              { seat: 2, displayName: '' },
+            ],
+          }),
+        ).ok,
+      ).toBe(false);
+    });
+
+    it('rejects blank seats in local mode and requires host name when host plays', () => {
+      expect(
+        validateGameSetup(
+          baseInput({
+            mode: 'local',
+            hostPlaying: false,
+            players: [
+              { seat: 1, displayName: 'Andi' },
+              { seat: 2, displayName: '' },
+            ],
+          }),
+        ).ok,
+      ).toBe(false);
+
+      expect(
+        validateGameSetup(
+          baseInput({
+            mode: 'online',
+            hostPlaying: true,
+            hostDisplayName: 'Budi',
+            players: [
+              { seat: 1, displayName: '' },
+              { seat: 2, displayName: '' },
+            ],
+          }),
+        ).ok,
+      ).toBe(false);
+    });
+  });
+
   describe('score mode and target', () => {
     it('accepts free and step5 score modes', () => {
       expect(validateGameSetup(baseInput({ scoreMode: 'free' })).ok).toBe(true);
