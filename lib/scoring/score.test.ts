@@ -189,27 +189,39 @@ describe('applyPeuncitRound', () => {
     expect(PEUNCIT_THRESHOLD).toBe(100);
   });
 
-  it('resets overtaken players at or above 100 (A=170, B=210 by D=250)', () => {
+  it('does not peuncit players who were below 100 before the round even if they cross 100 now', () => {
+    // A=170, B=210 are overtaken by D=250 but both were below 100 before R2.
     const result = applyPeuncitRound(
       { 1: 50, 2: 10, 3: 20, 4: 0 },
       { 1: 120, 2: 200, 3: 30, 4: 250 },
     );
     expect(result.candidateTotals).toEqual({ 1: 170, 2: 210, 3: 50, 4: 250 });
-    expect(result.resetSeats).toEqual([1, 2]);
-    expect(result.finalTotals).toEqual({ 1: 0, 2: 0, 3: 50, 4: 250 });
+    expect(result.resetSeats).toEqual([]);
+    expect(result.finalTotals).toEqual({ 1: 170, 2: 210, 3: 50, 4: 250 });
   });
 
-  it('treats exactly 100 as eligible for peuncit', () => {
+  it('treats exactly 100 from the previous round as eligible for peuncit', () => {
     const result = applyPeuncitRound(
-      { 1: 50, 2: 10 },
-      { 1: 50, 2: 100 },
+      { 1: 100, 2: 50 },
+      { 1: 0, 2: 100 },
     );
-    expect(result.candidateTotals).toEqual({ 1: 100, 2: 110 });
+    expect(result.candidateTotals).toEqual({ 1: 100, 2: 150 });
     expect(result.resetSeats).toEqual([1]);
-    expect(result.finalTotals).toEqual({ 1: 0, 2: 110 });
+    expect(result.finalTotals).toEqual({ 1: 0, 2: 150 });
   });
 
-  it('does not peuncit below 100 even if overtaken', () => {
+  it('does not peuncit a player below 100 from the previous round even if overtaken and above 100 now', () => {
+    // The earlier B=80 -> 105 example: B was below 100 before R2, so safe.
+    const result = applyPeuncitRound(
+      { 1: 75, 2: 80, 3: 50, 4: 50 },
+      { 1: 50, 2: 25, 3: -25, 4: -40 },
+    );
+    expect(result.candidateTotals).toEqual({ 1: 125, 2: 105, 3: 25, 4: 10 });
+    expect(result.resetSeats).toEqual([]);
+    expect(result.finalTotals).toEqual({ 1: 125, 2: 105, 3: 25, 4: 10 });
+  });
+
+  it('does not peuncit below 100 previous total even if overtaken', () => {
     const result = applyPeuncitRound(
       { 1: 60, 2: 10 },
       { 1: 30, 2: 100 },
@@ -231,11 +243,12 @@ describe('applyPeuncitRound', () => {
 
   it('requires the overtaker to have been strictly behind before the round', () => {
     const result = applyPeuncitRound(
-      { 1: 50, 2: 50 },
-      { 1: 100, 2: 200 },
+      { 1: 100, 2: 100 },
+      { 1: 0, 2: 100 },
     );
+    expect(result.candidateTotals).toEqual({ 1: 100, 2: 200 });
     expect(result.resetSeats).toEqual([]);
-    expect(result.finalTotals).toEqual({ 1: 150, 2: 250 });
+    expect(result.finalTotals).toEqual({ 1: 100, 2: 200 });
   });
 
   it('resets multiple victims simultaneously when a low player overtakes them', () => {
@@ -260,30 +273,42 @@ describe('applyPeuncitRound', () => {
     expect(result.finalTotals).toEqual({ 1: 210, 2: 160, 3: 70 });
   });
 
-  it('matches the B-overtaken-by-A example (B=80 -> +25=105 reset by A 75 -> +50=125)', () => {
-    // Round 1 standings: B80, A75, C50, D50.
-    // Round 2 scores: A+50, B+25, C-25, D-40 -> candidates A125, B105, C25, D10.
-    // A overtakes B; B is >=100 and was ahead before -> B resets to 0.
+  it('resets A and D (both >=100 before R2) but not B (85 before R2) in the screenshot scenario', () => {
+    // Round 1: D110, A105, B85, C-40.
+    // Round 2 additions: A20, B20, C225, D35.
+    // Candidates: A125, B105, C185, D145. C overtakes A, B, D.
+    // Only A (105) and D (110) were >=100 before the round -> reset A and D.
     const result = applyPeuncitRound(
-      { 1: 75, 2: 80, 3: 50, 4: 50 },
-      { 1: 50, 2: 25, 3: -25, 4: -40 },
+      { 1: 105, 2: 85, 3: -40, 4: 110 },
+      { 1: 20, 2: 20, 3: 225, 4: 35 },
     );
-    expect(result.candidateTotals).toEqual({ 1: 125, 2: 105, 3: 25, 4: 10 });
-    expect(result.resetSeats).toEqual([2]);
-    expect(result.finalTotals).toEqual({ 1: 125, 2: 0, 3: 25, 4: 10 });
+    expect(result.candidateTotals).toEqual({ 1: 125, 2: 105, 3: 185, 4: 145 });
+    expect(result.resetSeats).toEqual([1, 4]);
+    expect(result.finalTotals).toEqual({ 1: 0, 2: 105, 3: 185, 4: 0 });
   });
 
-  it('resets B and C when D jumps from 20 to 220 and overtakes them (R1 B25 C25 D20 A15)', () => {
-    // Round 1: A15, B25, C25, D20. Round 2 additions: A86, B90, C100, D200.
-    // Candidates: A101, B115, C125, D220. D was behind B/C before and is ahead
-    // after -> B and C reset. D was already ahead of A before -> A not reset.
+  it('can peuncit a previously >=100 player even when their current candidate falls below 100', () => {
     const result = applyPeuncitRound(
+      { 1: 120, 2: 80 },
+      { 1: -50, 2: 40 },
+    );
+    expect(result.candidateTotals).toEqual({ 1: 70, 2: 120 });
+    expect(result.resetSeats).toEqual([1]);
+    expect(result.finalTotals).toEqual({ 1: 0, 2: 120 });
+  });
+
+  it('resets B and C from round 3 onwards when D overtakes players already >=100 (R1 B25 C25 D20 A15 not eligible yet)', () => {
+    // R1: A15 B25 C25 D20. R2 additions A86 B90 C100 D200 -> candidates A101 B115 C125 D220.
+    // Nobody was >=100 before R2, so no peuncit yet.
+    const r2 = applyPeuncitRound(
       { 1: 15, 2: 25, 3: 25, 4: 20 },
       { 1: 86, 2: 90, 3: 100, 4: 200 },
     );
-    expect(result.candidateTotals).toEqual({ 1: 101, 2: 115, 3: 125, 4: 220 });
-    expect(result.resetSeats).toEqual([2, 3]);
-    expect(result.finalTotals).toEqual({ 1: 101, 2: 0, 3: 0, 4: 220 });
+    expect(r2.resetSeats).toEqual([]);
+    expect(r2.finalTotals).toEqual({ 1: 101, 2: 115, 3: 125, 4: 220 });
+    // In R3 B/C (>=100 before R3) can be peuncit if overtaken.
+    const r3 = applyPeuncitRound(r2.finalTotals, { 1: 0, 2: 0, 3: 0, 4: 0 });
+    expect(r3.resetSeats).toEqual([]);
   });
 
   it('skips peuncit when no one reaches threshold', () => {

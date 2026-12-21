@@ -15,6 +15,8 @@ interface RoundInputSheetProps {
   players: RoundPlayer[];
   scoreMode: ScoreMode;
   roundNumber: number;
+  previousRoundNumber?: number | null;
+  previousScores?: Record<string, number>;
   saving: boolean;
   serverError: string | null;
   onSubmit: (payload: RoundPayloadScore[]) => void;
@@ -34,6 +36,8 @@ export function RoundInputSheet({
   players,
   scoreMode,
   roundNumber,
+  previousRoundNumber = null,
+  previousScores = {},
   saving,
   serverError,
   onSubmit,
@@ -198,9 +202,15 @@ export function RoundInputSheet({
                     <span className="min-w-0 truncate" title={player.display_name}>
                       {player.display_name}
                     </span>
-                    <span className="ml-auto shrink-0 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
-                      Kursi {player.seat}
-                    </span>
+                    {previousRoundNumber !== null ? (
+                      <span className="ml-auto shrink-0 rounded-full border border-ink/30 bg-paper px-2 py-0.5 font-mono text-[10px] font-bold tabular-nums text-ink">
+                        Round {previousRoundNumber}: {previousScores[player.id] ?? 0}
+                      </span>
+                    ) : (
+                      <span className="ml-auto shrink-0 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+                        Kursi {player.seat}
+                      </span>
+                    )}
                   </label>
 
                   <div className="mt-1.5 flex items-center gap-2">

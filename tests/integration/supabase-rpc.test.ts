@@ -668,25 +668,28 @@ describeIf('Supabase RPCs and RLS (integration)', () => {
       expect(playersError).toBeNull();
       const [p1, p2, p3, p4] = players as Array<{ id: string }>;
 
+      // Round 1: A105, B85, C-40, D110 (nobody was >=100 before R1).
       const r1 = await host.client.rpc('submit_round', {
         p_game_id: gid,
         p_scores: [
-          { game_player_id: p1.id, score: 50 },
-          { game_player_id: p2.id, score: 10 },
-          { game_player_id: p3.id, score: 20 },
-          { game_player_id: p4.id, score: 0 },
+          { game_player_id: p1.id, score: 105 },
+          { game_player_id: p2.id, score: 85 },
+          { game_player_id: p3.id, score: -40 },
+          { game_player_id: p4.id, score: 110 },
         ],
         p_expected_round: 1,
       });
       expect(r1.error).toBeNull();
 
+      // Round 2: A+20=125, B+20=105, C+225=185, D+35=145.
+      // C overtakes A/B/D, but only A (105) and D (110) were >=100 before R2.
       const r2 = await host.client.rpc('submit_round', {
         p_game_id: gid,
         p_scores: [
-          { game_player_id: p1.id, score: 120 },
-          { game_player_id: p2.id, score: 200 },
-          { game_player_id: p3.id, score: 30 },
-          { game_player_id: p4.id, score: 250 },
+          { game_player_id: p1.id, score: 20 },
+          { game_player_id: p2.id, score: 20 },
+          { game_player_id: p3.id, score: 225 },
+          { game_player_id: p4.id, score: 35 },
         ],
         p_expected_round: 2,
       });
@@ -704,10 +707,10 @@ describeIf('Supabase RPCs and RLS (integration)', () => {
           row.reset_amount,
         ]),
       );
-      expect(resetByPlayer.get(p1.id)).toBe(170);
-      expect(resetByPlayer.get(p2.id)).toBe(210);
+      expect(resetByPlayer.get(p1.id)).toBe(125);
+      expect(resetByPlayer.get(p4.id)).toBe(145);
+      expect(resetByPlayer.get(p2.id)).toBeUndefined();
       expect(resetByPlayer.get(p3.id)).toBeUndefined();
-      expect(resetByPlayer.get(p4.id)).toBeUndefined();
 
       // Undo round 2 cascades reset rows; resubmitting applies them again.
       const undone = await host.client.rpc('undo_last_round', { p_game_id: gid });
@@ -721,22 +724,23 @@ describeIf('Supabase RPCs and RLS (integration)', () => {
       const r2Again = await host.client.rpc('submit_round', {
         p_game_id: gid,
         p_scores: [
-          { game_player_id: p1.id, score: 120 },
-          { game_player_id: p2.id, score: 200 },
-          { game_player_id: p3.id, score: 30 },
-          { game_player_id: p4.id, score: 250 },
+          { game_player_id: p1.id, score: 20 },
+          { game_player_id: p2.id, score: 20 },
+          { game_player_id: p3.id, score: 225 },
+          { game_player_id: p4.id, score: 35 },
         ],
         p_expected_round: 2,
       });
       expect(r2Again.error).toBeNull();
 
+      // Round 3: C 185 -> 500 wins; A/B/D stay at 0/105/0.
       const r3 = await host.client.rpc('submit_round', {
         p_game_id: gid,
         p_scores: [
           { game_player_id: p1.id, score: 0 },
           { game_player_id: p2.id, score: 0 },
-          { game_player_id: p3.id, score: 0 },
-          { game_player_id: p4.id, score: 250 },
+          { game_player_id: p3.id, score: 315 },
+          { game_player_id: p4.id, score: 0 },
         ],
         p_expected_round: 3,
       });
@@ -757,10 +761,10 @@ describeIf('Supabase RPCs and RLS (integration)', () => {
         { game_player_id: string; total_score: number; is_winner: boolean }
       >(finishedRows.map((row) => [row.game_player_id, row]));
       expect(resultByPlayer.get(p1.id)?.total_score).toBe(0);
-      expect(resultByPlayer.get(p2.id)?.total_score).toBe(0);
-      expect(resultByPlayer.get(p3.id)?.total_score).toBe(50);
-      expect(resultByPlayer.get(p4.id)?.total_score).toBe(500);
-      expect(resultByPlayer.get(p4.id)?.is_winner).toBe(true);
+      expect(resultByPlayer.get(p2.id)?.total_score).toBe(105);
+      expect(resultByPlayer.get(p3.id)?.total_score).toBe(500);
+      expect(resultByPlayer.get(p4.id)?.total_score).toBe(0);
+      expect(resultByPlayer.get(p3.id)?.is_winner).toBe(true);
 
       // Rematch: same players/settings, fresh scores, Peuncit stays on.
       const rematch = await host.client.rpc('rematch_game', { p_game_id: gid });

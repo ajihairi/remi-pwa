@@ -434,6 +434,17 @@ export function ScoreBoard({ gameId }: { gameId: string }) {
       ),
     [rounds],
   );
+  const lastRound = rounds.length > 0 ? rounds[rounds.length - 1] : null;
+  const previousRoundScores = useMemo(() => {
+    const map: Record<string, number> = {};
+    if (!lastRound) return map;
+    for (const entry of scores) {
+      if (entry.round_id === lastRound.id) {
+        map[entry.game_player_id] = entry.score;
+      }
+    }
+    return map;
+  }, [lastRound, scores]);
 
   const currentGame = bundle?.game ?? null;
   const isHost = Boolean(
@@ -1027,6 +1038,8 @@ export function ScoreBoard({ gameId }: { gameId: string }) {
           players={players}
           scoreMode={game.score_mode}
           roundNumber={nextRoundNumber}
+          previousRoundNumber={lastRound?.round_number ?? null}
+          previousScores={previousRoundScores}
           saving={saving}
           serverError={sheetError}
           onSubmit={(payload) => {

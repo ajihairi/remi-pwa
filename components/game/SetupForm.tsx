@@ -787,7 +787,7 @@ export function SetupForm() {
                     Aturan Peuncit
                   </p>
                   <p className="mt-0.5 text-xs leading-snug text-muted">
-                    Pemain dengan total ≥100 yang disalip (lebih tinggi, bukan seri) direset ke 0.
+                    Pemain yang totalnya sudah ≥100 di round sebelumnya lalu disalip (lebih tinggi, bukan seri) direset ke 0.
                   </p>
                 </div>
                 <button

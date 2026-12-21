@@ -14,9 +14,10 @@ export const PEUNCIT_THRESHOLD = 100;
 /**
  * Applies the Peuncit (overtake reset) rule for one round.
  *
- * A player is peuncit when their candidate total (previous effective total
- * plus this round's score) is at least `threshold` (100) AND another player
- * was strictly behind them before the round but is strictly ahead after it.
+ * A player is eligible to be peuncit only when their previous effective
+ * total (after the prior round) was already at least `threshold` (100).
+ * They are reset when another player was strictly behind them before the
+ * round but is strictly ahead after it (exact ties are not overtaking).
  * All victims reset to 0 simultaneously; the overtaker keeps their score
  * unless they were also overtaken by someone else.
  */
@@ -44,7 +45,7 @@ export function applyPeuncitRound(
   }
 
   const resetSeats = seats.filter((seat) => {
-    if (candidateTotals[seat] < threshold) return false;
+    if (previousNormalized[seat] < threshold) return false;
 
     return seats.some(
       (other) =>

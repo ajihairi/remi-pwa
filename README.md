@@ -26,10 +26,12 @@ rosters, and per-community leaderboards.
 - **Scoreboard** — per-round score entry, undo last round, finish detection at
   target, tie dialog (shared win or one extra round), read-only realtime view
   for online participants.
-- **Aturan Peuncit (optional)** — after each round, a player with effective
-  total ≥ 100 who is strictly overtaken by another player (ties excluded) is
-  reset to 0. Resets are stored as `round_resets`, applied atomically in
-  `submit_round`, cascade on undo, and count toward final totals/leaderboard.
+- **Aturan Peuncit (optional)** — after each round, a player whose
+  previous-round effective total was already ≥ 100 and who is strictly
+  overtaken by another player (ties excluded) is reset to 0. Players below
+  100 before the round only become eligible from the next round. Resets are
+  stored as `round_resets`, applied atomically in `submit_round`, cascade on
+  undo, and count toward final totals/leaderboard.
 - **Rematch** — finished screen has “Game selanjutnya — pemain sama” to create
   the next game with the same players, roster mappings, community, and settings
   (scores reset; online gets a fresh lobby/join code).
@@ -91,6 +93,8 @@ Postgres (RLS and SECURITY DEFINER RPCs), Vitest + Testing Library.
      table/RLS, and updated `submit_round` / `finish_game` effective totals.
    - `20261221050000_rematch.sql` — atomic `rematch_game` RPC for same-player
      next games.
+   - `20261221060000_peuncit_prev_round.sql` — Peuncit eligibility uses the
+     previous-round effective total ≥ 100.
 
    Enable **Anonymous sign-ins** in Supabase Auth (Dashboard > Authentication >
    Providers, or Management API) so guests and joiners get a stable `auth.uid`.
