@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { AdSlot } from '@/components/ads/AdSlot';
 import { ensureSession, type SessionInfo } from '@/lib/auth/session';
 import { listMyCommunities, type Community } from '@/lib/community/service';
+import { listResumableGames, type ResumableGame } from '@/lib/game/resume';
 import { createClient } from '@/lib/supabase/client';
 
 type SessionPhase = 'loading' | 'ready' | 'error';
@@ -25,6 +26,7 @@ export default function HomePage() {
   const [phase, setPhase] = useState<SessionPhase>('loading');
   const [session, setSession] = useState<SessionInfo | null>(null);
   const [communities, setCommunities] = useState<Community[]>([]);
+  const [resumableGames, setResumableGames] = useState<ResumableGame[]>([]);
   const [joinOpen, setJoinOpen] = useState(false);
   const [code, setCode] = useState('');
   const [joinError, setJoinError] = useState<string | null>(null);
@@ -50,6 +52,13 @@ export default function HomePage() {
           if (!cancelled) setCommunities(mine);
         } catch {
           if (!cancelled) setCommunities([]);
+        }
+
+        try {
+          const active = await listResumableGames(client, info.userId);
+          if (!cancelled) setResumableGames(active);
+        } catch {
+          if (!cancelled) setResumableGames([]);
         }
 
         if (!cancelled) setPhase('ready');
@@ -194,6 +203,72 @@ export default function HomePage() {
           </Link>
         </div>
       </section>
+
+      {phase === 'ready' && resumableGames.length > 0 ? (
+        <section
+          aria-labelledby="resume-heading"
+          style={dealDelay(2)}
+          className="remi-deal mt-4 rounded-3xl border-2 border-ink bg-gold/25 p-4 shadow-[4px_4px_0_0_#1A1612]"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <h2
+              id="resume-heading"
+              className="font-display text-lg font-bold leading-tight text-ink"
+            >
+              Lanjutkan Game
+            </h2>
+            <span className="shrink-0 rounded-full border-2 border-ink bg-gold px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-ink">
+              {resumableGames.length} aktif
+            </span>
+          </div>
+          <p className="mt-1 text-xs leading-relaxed text-muted">
+            Game yang belum selesai tetap tersimpan — lanjutkan dari round
+            terakhir.
+          </p>
+          <div className="mt-3 flex flex-col gap-2">
+            {resumableGames.map((game) => (
+              <Link
+                key={game.id}
+                href={`/game/${game.id}`}
+                className="flex min-h-12 min-w-0 items-center justify-between gap-3 rounded-2xl border-2 border-ink bg-white px-3.5 py-2.5 text-left shadow-[2px_2px_0_0_#1A1612] transition active:translate-x-0.5 active:translate-y-0.5 active:shadow-none motion-reduce:transition-none"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+                    <span className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-ink">
+                      {game.status === 'lobby'
+                        ? 'Lobby online'
+                        : game.mode === 'online'
+                          ? 'Online'
+                          : 'Local'}
+                    </span>
+                    <span className="rounded-full border border-ink/40 bg-paper px-2 py-0.5 font-mono text-[10px] font-bold text-ink">
+                      Target {game.target_score}
+                    </span>
+                    {game.peuncit_enabled ? (
+                      <span className="rounded-full border border-card-red bg-card-red/10 px-2 py-0.5 font-mono text-[10px] font-bold text-ink">
+                        Peuncit
+                      </span>
+                    ) : null}
+                  </span>
+                  <span className="mt-1 block truncate text-sm font-bold text-ink">
+                    {game.players.length > 0
+                      ? game.players.join(', ')
+                      : 'Belum ada pemain'}
+                  </span>
+                  {game.join_code ? (
+                    <span className="mt-0.5 block font-mono text-[10px] font-semibold text-muted">
+                      Kode {game.join_code}
+                    </span>
+                  ) : null}
+                </span>
+                <span className="shrink-0 font-mono text-xs font-bold text-felt">
+                  Lanjut →
+                </span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       <section
         style={dealDelay(2)}
