@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 const ADSENSE_SCRIPT_ID = 'remi-adsense-script';
 const ADSENSE_SCRIPT_SRC = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js';
@@ -26,6 +26,7 @@ export function AdSlot({ slot }: AdSlotProps) {
   const resolvedSlot =
     (slot ?? '').trim() || (process.env.NEXT_PUBLIC_ADSENSE_SLOT ?? '').trim();
   const enabled = client.length > 0 && resolvedSlot.length > 0;
+  const insRef = useRef<HTMLModElement>(null);
 
   useEffect(() => {
     if (!enabled) return;
@@ -40,13 +41,17 @@ export function AdSlot({ slot }: AdSlotProps) {
       document.head.appendChild(script);
     }
 
+    const ins = insRef.current;
+    if (!ins || ins.dataset.pushed === 'true') return;
+
     try {
       window.adsbygoogle = window.adsbygoogle || [];
       window.adsbygoogle.push({});
+      ins.dataset.pushed = 'true';
     } catch {
       // AdSense push failures must never break the page.
     }
-  }, [client, enabled]);
+  }, [client, enabled, resolvedSlot]);
 
   if (!enabled) {
     return null;
@@ -58,6 +63,7 @@ export function AdSlot({ slot }: AdSlotProps) {
         Iklan
       </p>
       <ins
+        ref={insRef}
         className="adsbygoogle block min-h-[100px] w-full overflow-hidden rounded-2xl border-2 border-ink/20 bg-white/50"
         style={{ display: 'block', minHeight: '100px' }}
         data-ad-client={client}

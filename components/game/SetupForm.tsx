@@ -703,7 +703,7 @@ export function SetupForm() {
                 Main lokal bisa tanpa akun. Ingin memakai komunitas?{' '}
                 <Link
                   href="/login?next=%2Fgame%2Fnew"
-                  className="font-bold text-felt underline decoration-2 underline-offset-2"
+                  className="inline-flex min-h-11 items-center font-bold text-felt underline decoration-2 underline-offset-2"
                 >
                   Masuk atau daftar
                 </Link>

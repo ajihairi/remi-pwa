@@ -231,10 +231,6 @@ export function HistoryPanel({ initialCommunityId = '' }: HistoryPanelProps) {
 
         setIsRegistered(!session.isAnonymous);
         setCommunities(list);
-        setSelectedCommunityId((previous) => {
-          if (previous) return previous;
-          return '';
-        });
         setPhase('ready');
       } catch (error) {
         if (cancelled) return;

@@ -73,9 +73,7 @@ export default function HomePage() {
       ? 'Memuat…'
       : isRegistered
         ? 'Akun'
-        : phase === 'error'
-          ? 'Tamu'
-          : 'Tamu';
+        : 'Tamu';
 
   const adSlot = process.env.NEXT_PUBLIC_ADSENSE_SLOT ?? '';
 

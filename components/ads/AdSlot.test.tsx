@@ -1,3 +1,4 @@
+import { StrictMode } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
 import { AdSlot } from './AdSlot';
@@ -38,11 +39,14 @@ describe('AdSlot', () => {
     ).toBeNull();
   });
 
-  it('renders nothing when slot is empty even when client is set', () => {
+  it('renders nothing and injects no loader when slot is empty even when client is set', () => {
     process.env.NEXT_PUBLIC_ADSENSE_CLIENT = 'ca-pub-1234567890';
     delete process.env.NEXT_PUBLIC_ADSENSE_SLOT;
     const { container } = render(<AdSlot slot="   " />);
     expect(container).toBeEmptyDOMElement();
+    expect(
+      document.querySelector('script[data-remi-adsense="true"]'),
+    ).toBeNull();
   });
 
   it('renders a reserved-height ad container with client and slot attributes when configured', () => {
@@ -63,5 +67,20 @@ describe('AdSlot', () => {
     expect(script).not.toBeNull();
     expect(script?.src).toContain('pagead2.googlesyndication.com');
     expect(script?.src).toContain('client=ca-pub-1234567890');
+  });
+
+  it('pushes once per ins element under StrictMode double effects', () => {
+    process.env.NEXT_PUBLIC_ADSENSE_CLIENT = 'ca-pub-1234567890';
+    delete process.env.NEXT_PUBLIC_ADSENSE_SLOT;
+    render(
+      <StrictMode>
+        <AdSlot slot="9876543210" />
+      </StrictMode>,
+    );
+
+    expect(window.adsbygoogle).toHaveLength(1);
+    expect(
+      document.querySelectorAll('script[data-remi-adsense="true"]'),
+    ).toHaveLength(1);
   });
 });

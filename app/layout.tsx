@@ -4,6 +4,7 @@ import {
   IBM_Plex_Mono,
   Plus_Jakarta_Sans,
 } from 'next/font/google';
+import { AppFrame } from '@/components/nav/AppFrame';
 import { AppNav } from '@/components/nav/AppNav';
 import { ServiceWorkerRegister } from '@/components/pwa/ServiceWorkerRegister';
 import './globals.css';
@@ -67,9 +68,7 @@ export default function RootLayout({
       className={`${bricolage.variable} ${jakarta.variable} ${plexMono.variable}`}
     >
       <body className="min-h-screen bg-paper font-sans text-ink antialiased">
-        <div className="min-h-dvh-safe w-full pb-[calc(4.5rem_+_env(safe-area-inset-bottom))]">
-          {children}
-        </div>
+        <AppFrame>{children}</AppFrame>
         <AppNav />
         <ServiceWorkerRegister />
       </body>
