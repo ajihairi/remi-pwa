@@ -1,0 +1,174 @@
+import { validateScoreInput } from '@/lib/scoring/score';
+import type { ScoreMode } from '@/lib/scoring/types';
+
+export interface RoundPlayer {
+  id: string;
+  seat: number;
+  display_name: string;
+}
+
+export interface RoundPayloadScore {
+  game_player_id: string;
+  score: number;
+}
+
+export type BuildRoundPayloadResult =
+  | { ok: true; payload: RoundPayloadScore[] }
+  | {
+      ok: false;
+      errors: Record<string, string>;
+      generalError: string | null;
+    };
+
+const SCORE_ERRORS: Record<string, string> = {
+  'Score is required': 'Skor wajib diisi.',
+  'Score must be a whole number': 'Skor harus bilangan bulat.',
+  'Score is out of range': 'Skor di luar jangkauan.',
+  'Score must be a multiple of 5': 'Skor harus kelipatan 5.',
+};
+
+/**
+ * Validates raw round inputs for every seat and builds the RPC payload.
+ * Players are always emitted in seat order so every seat is included.
+ */
+export function buildRoundPayload(
+  players: RoundPlayer[],
+  rawInputs: Record<string, string | undefined>,
+  scoreMode: ScoreMode,
+): BuildRoundPayloadResult {
+  if (!players || players.length === 0) {
+    return {
+      ok: false,
+      errors: {},
+      generalError: 'Tidak ada pemain untuk dicatat skornya.',
+    };
+  }
+
+  const sortedPlayers = [...players].sort((a, b) => a.seat - b.seat);
+  const errors: Record<string, string> = {};
+  const payload: RoundPayloadScore[] = [];
+
+  for (const player of sortedPlayers) {
+    const raw = rawInputs?.[player.id] ?? '';
+    const validation = validateScoreInput(raw, scoreMode);
+
+    if (!validation.ok) {
+      errors[player.id] =
+        SCORE_ERRORS[validation.error] ?? validation.error;
+      continue;
+    }
+
+    payload.push({ game_player_id: player.id, score: validation.value });
+  }
+
+  if (Object.keys(errors).length > 0) {
+    return { ok: false, errors, generalError: null };
+  }
+
+  return { ok: true, payload };
+}
+
+export function adjustScoreInput(
+  raw: string,
+  direction: 1 | -1,
+  scoreMode: ScoreMode,
+): string {
+  const trimmed = raw.trim();
+  const step = scoreMode === 'step5' ? 5 : 1;
+  const base = /^-?\d+$/.test(trimmed) ? Number(trimmed) : 0;
+  const next = base + direction * step;
+  return String(Object.is(next, -0) ? 0 : next);
+}
+
+export interface PlayerScoreLike {
+  game_player_id: string;
+  score: number;
+}
+
+export function calculatePlayerTotals(
+  players: Array<{ id: string; seat: number }>,
+  scores: PlayerScoreLike[],
+): Record<string, number> {
+  const totals: Record<string, number> = {};
+
+  for (const player of players) {
+    totals[player.id] = 0;
+  }
+
+  for (const entry of scores) {
+    if (Object.prototype.hasOwnProperty.call(totals, entry.game_player_id)) {
+      totals[entry.game_player_id] += entry.score;
+    }
+  }
+
+  return totals;
+}
+
+export function getSeatTotals(
+  players: Array<{ id: string; seat: number }>,
+  totals: Record<string, number>,
+): Record<number, number> {
+  const seatTotals: Record<number, number> = {};
+
+  for (const player of players) {
+    seatTotals[player.seat] = totals[player.id] ?? 0;
+  }
+
+  return seatTotals;
+}
+
+export class GameRpcError extends Error {
+  readonly code: string;
+
+  constructor(code: string, message: string) {
+    super(message);
+    this.name = 'GameRpcError';
+    this.code = code;
+  }
+}
+
+const RPC_ERROR_MESSAGES: Record<string, string> = {
+  not_authenticated:
+    'Sesi kamu berakhir. Muat ulang halaman lalu coba lagi.',
+  game_not_found: 'Game tidak ditemukan.',
+  not_host: 'Hanya host yang dapat mengubah skor game ini.',
+  not_active: 'Game ini sudah tidak aktif.',
+  stale_round:
+    'Round sudah berubah. Data disegarkan — coba simpan round lagi.',
+  invalid_score: 'Skor tidak valid untuk mode skor game ini.',
+  incomplete_scores: 'Skor semua pemain wajib diisi.',
+  target_not_reached:
+    'Target skor belum tercapai. Lanjutkan round sampai ada pemain mencapai target.',
+  tie_requires_decision:
+    'Skor seri di puncak. Pilih selesai bersama atau lanjut satu round.',
+  game_not_lobby: 'Game tidak berada di lobby.',
+  invalid_player_count: 'Jumlah pemain harus 2–4 orang untuk memulai game.',
+  game_full: 'Lobby sudah penuh.',
+  name_required: 'Nama wajib diisi.',
+};
+
+const RPC_ERROR_CODES = Object.keys(RPC_ERROR_MESSAGES);
+
+export interface MappedRpcError {
+  code: string;
+  message: string;
+}
+
+/**
+ * Normalizes Supabase RPC errors (which carry snake_case codes in the message)
+ * into a stable code plus a friendly Indonesian message.
+ */
+export function mapRpcError(message: string | null | undefined): MappedRpcError {
+  const raw = (message ?? '').trim();
+
+  for (const code of RPC_ERROR_CODES) {
+    if (raw === code || raw.includes(code)) {
+      return { code, message: RPC_ERROR_MESSAGES[code] };
+    }
+  }
+
+  return {
+    code: 'unknown',
+    message: raw || 'Terjadi kesalahan. Coba lagi.',
+  };
+}
