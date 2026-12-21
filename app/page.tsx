@@ -4,7 +4,7 @@ import { useEffect, useId, useState, type CSSProperties, type FormEvent } from '
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AdSlot } from '@/components/ads/AdSlot';
-import { ensureSession, type SessionInfo } from '@/lib/auth/session';
+import { ensureSession, signOut, type SessionInfo } from '@/lib/auth/session';
 import { listMyCommunities, type Community } from '@/lib/community/service';
 import { listResumableGames, type ResumableGame } from '@/lib/game/resume';
 import { createClient } from '@/lib/supabase/client';
@@ -30,6 +30,8 @@ export default function HomePage() {
   const [joinOpen, setJoinOpen] = useState(false);
   const [code, setCode] = useState('');
   const [joinError, setJoinError] = useState<string | null>(null);
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState<string | null>(null);
 
   const codeId = useId();
   const codeHintId = useId();
@@ -85,6 +87,30 @@ export default function HomePage() {
         : 'Tamu';
 
   const adSlot = process.env.NEXT_PUBLIC_ADSENSE_SLOT ?? '';
+
+  async function handleSignOut() {
+    if (signingOut) return;
+    setSigningOut(true);
+    setSignOutError(null);
+
+    try {
+      const client = createClient();
+      const result = await signOut(client);
+      if (!result.ok) {
+        setSignOutError(result.error);
+        setSigningOut(false);
+        return;
+      }
+      window.location.assign('/login');
+    } catch (error) {
+      setSignOutError(
+        error instanceof Error
+          ? error.message
+          : 'Gagal keluar. Coba lagi.',
+      );
+      setSigningOut(false);
+    }
+  }
 
   function handleJoinSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -151,8 +177,31 @@ export default function HomePage() {
               Masuk
             </Link>
           ) : null}
+
+          {isRegistered ? (
+            <button
+              type="button"
+              onClick={() => {
+                void handleSignOut();
+              }}
+              disabled={signingOut}
+              aria-busy={signingOut}
+              className={`${linkPillClass} bg-paper text-ink disabled:cursor-not-allowed disabled:opacity-60`}
+            >
+              {signingOut ? 'Keluar...' : 'Keluar'}
+            </button>
+          ) : null}
         </div>
       </header>
+
+      {signOutError ? (
+        <p
+          role="alert"
+          className="mt-2 rounded-xl border-2 border-card-red bg-card-red/10 px-3 py-2 text-xs font-semibold text-ink"
+        >
+          {signOutError}
+        </p>
+      ) : null}
 
       <section
         aria-labelledby="home-hero-title"

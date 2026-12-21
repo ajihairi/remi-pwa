@@ -39,7 +39,8 @@ export function TotalBar({
   return (
     <section
       aria-label="Total skor pemain"
-      className="sticky top-0 z-20 border-y-2 border-ink bg-paper/95 px-4 py-1.5 backdrop-blur"
+      className="sticky z-20 border-y-2 border-ink bg-paper/95 px-4 py-1.5 backdrop-blur"
+      style={{ top: 'calc(env(safe-area-inset-top) + 3.875rem)' }}
     >
       <div className="flex items-center justify-between gap-2">
         <h2 className="font-mono text-[9px] font-bold uppercase tracking-[0.22em] text-muted">
