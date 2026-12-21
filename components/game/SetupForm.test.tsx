@@ -127,6 +127,26 @@ describe('SetupForm online open seats', () => {
     );
   });
 
+  it('sends peuncitEnabled when the Peuncit switch is turned on', async () => {
+    const user = userEvent.setup();
+    render(<SetupForm />);
+
+    await screen.findByRole('button', { name: 'Online' });
+    await user.type(screen.getByLabelText(/Pemain 2/), 'Siti');
+    const peuncitSwitch = screen.getByRole('switch', {
+      name: /Aturan Peuncit/i,
+    });
+    expect(peuncitSwitch).toHaveAttribute('aria-checked', 'false');
+    await user.click(peuncitSwitch);
+    expect(peuncitSwitch).toHaveAttribute('aria-checked', 'true');
+
+    await user.click(screen.getByRole('button', { name: 'Mulai' }));
+
+    await waitFor(() => expect(createGame).toHaveBeenCalledTimes(1));
+    const input = vi.mocked(createGame).mock.calls[0][1];
+    expect(input.peuncitEnabled).toBe(true);
+  });
+
   it('still rejects a blank seat in local mode', async () => {
     const user = userEvent.setup();
     render(<SetupForm />);

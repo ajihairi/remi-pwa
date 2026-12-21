@@ -190,6 +190,7 @@ describe('getGameBundle', () => {
         game_players: { data: players, error: null },
         rounds: { data: rounds, error: null },
         round_scores: { data: scores, error: null },
+        round_resets: { data: [], error: null },
         game_results: { data: results, error: null },
       },
     });
@@ -201,6 +202,7 @@ describe('getGameBundle', () => {
       players,
       rounds,
       scores,
+      resets: [],
       results,
     });
 
@@ -217,6 +219,30 @@ describe('getGameBundle', () => {
       (call) => call.table === 'round_scores' && call.method === 'in',
     );
     expect(inCall?.args).toEqual(['round_id', ['r-1', 'r-2']]);
+    const resetsInCall = calls.find(
+      (call) => call.table === 'round_resets' && call.method === 'in',
+    );
+    expect(resetsInCall?.args).toEqual(['round_id', ['r-1', 'r-2']]);
+  });
+
+  it('loads peuncit reset events for the game rounds', async () => {
+    const resets = [
+      { round_id: 'r-2', game_player_id: 'gp-1', reset_amount: 170 },
+      { round_id: 'r-2', game_player_id: 'gp-2', reset_amount: 210 },
+    ];
+    const { client } = createFakeClient({
+      tables: {
+        games: { data: game, error: null },
+        game_players: { data: players, error: null },
+        rounds: { data: rounds, error: null },
+        round_scores: { data: scores, error: null },
+        round_resets: { data: resets, error: null },
+        game_results: { data: results, error: null },
+      },
+    });
+
+    const bundle = await getGameBundle(client, 'game-1');
+    expect(bundle.resets).toEqual(resets);
   });
 
   it('skips the round_scores query when there are no rounds', async () => {

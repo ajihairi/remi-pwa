@@ -68,6 +68,7 @@ export function SetupForm() {
   const [scoreMode, setScoreMode] = useState<ScoreMode>('free');
   const [targetChoice, setTargetChoice] = useState<TargetChoice>('500');
   const [customTarget, setCustomTarget] = useState('');
+  const [peuncitEnabled, setPeuncitEnabled] = useState(false);
 
   const [communityId, setCommunityId] = useState('');
   const [roster, setRoster] = useState<CommunityPlayer[]>([]);
@@ -274,6 +275,7 @@ export function SetupForm() {
       scoreMode,
       targetScore,
       communityId: communityId || null,
+      peuncitEnabled,
     };
   }
 
@@ -772,6 +774,41 @@ export function SetupForm() {
                 error={customTargetError}
                 disabled={submitting}
               />
+            </section>
+
+            <section
+              aria-labelledby="peuncit-heading"
+              className={`${cardClass} setup-deal`}
+              style={{ animationDelay: '240ms' }}
+            >
+              <div className="flex items-center justify-between gap-3 rounded-2xl border-2 border-ink bg-paper px-3 py-2.5">
+                <div className="min-w-0">
+                  <p id="peuncit-label" className="text-sm font-bold text-ink">
+                    Aturan Peuncit
+                  </p>
+                  <p className="mt-0.5 text-xs leading-snug text-muted">
+                    Pemain dengan total ≥100 yang disalip (lebih tinggi, bukan seri) direset ke 0.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={peuncitEnabled}
+                  aria-labelledby="peuncit-label"
+                  disabled={submitting}
+                  onClick={() => setPeuncitEnabled((value) => !value)}
+                  className="relative inline-flex h-12 w-16 shrink-0 items-center rounded-full border-2 border-ink bg-white p-1 shadow-[2px_2px_0_0_#1A1612] transition active:translate-x-0.5 active:translate-y-0.5 active:shadow-none disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none"
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`inline-block h-9 w-9 rounded-full border-2 border-ink transition-transform motion-reduce:transition-none ${
+                      peuncitEnabled
+                        ? 'translate-x-4 bg-card-red'
+                        : 'translate-x-0 bg-paper'
+                    }`}
+                  />
+                </button>
+              </div>
             </section>
 
             {errors.length > 0 ? (

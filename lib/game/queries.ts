@@ -30,6 +30,13 @@ export interface RoundScore {
   score: number;
 }
 
+export interface RoundReset {
+  round_id: string;
+  game_player_id: string;
+  reset_amount: number;
+  created_at?: string;
+}
+
 export interface GameResult {
   game_id: string;
   game_player_id: string;
@@ -45,6 +52,7 @@ export interface GameBundle {
   players: GamePlayer[];
   rounds: Round[];
   scores: RoundScore[];
+  resets: RoundReset[];
   results: GameResult[];
 }
 
@@ -137,17 +145,26 @@ export async function getGameBundle(
   const results = (resultsResult.data ?? []) as GameResult[];
 
   let scores: RoundScore[] = [];
+  let resets: RoundReset[] = [];
   const roundIds = rounds.map((round) => round.id);
   if (roundIds.length > 0) {
-    const { data: scoreData, error: scoreError } = await client
-      .from('round_scores')
-      .select('*')
-      .in('round_id', roundIds);
+    const [scoreResult, resetResult] = await Promise.all([
+      client.from('round_scores').select('*').in('round_id', roundIds),
+      client.from('round_resets').select('*').in('round_id', roundIds),
+    ]);
 
-    if (scoreError) {
-      throw new Error(scoreError.message || 'Gagal memuat skor round.');
+    if (scoreResult.error) {
+      throw new Error(
+        scoreResult.error.message || 'Gagal memuat skor round.',
+      );
     }
-    scores = (scoreData ?? []) as RoundScore[];
+    if (resetResult.error) {
+      throw new Error(
+        resetResult.error.message || 'Gagal memuat reset peuncit.',
+      );
+    }
+    scores = (scoreResult.data ?? []) as RoundScore[];
+    resets = (resetResult.data ?? []) as RoundReset[];
   }
 
   return {
@@ -155,6 +172,7 @@ export async function getGameBundle(
     players,
     rounds,
     scores,
+    resets,
     results,
   };
 }

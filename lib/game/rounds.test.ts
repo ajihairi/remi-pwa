@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   adjustScoreInput,
   buildRoundPayload,
+  calculateEffectivePlayerTotals,
   calculatePlayerTotals,
   getSeatTotals,
   mapRpcError,
@@ -162,6 +163,52 @@ describe('adjustScoreInput', () => {
     expect(adjustScoreInput('', 1, 'free')).toBe('1');
     expect(adjustScoreInput('', -1, 'step5')).toBe('-5');
     expect(adjustScoreInput('abc', 1, 'step5')).toBe('5');
+  });
+});
+
+describe('calculateEffectivePlayerTotals', () => {
+  it('subtracts stored reset amounts from raw score sums', () => {
+    const totals = calculateEffectivePlayerTotals(
+      fourPlayersUnsorted,
+      [
+        { game_player_id: 'gp-1', score: 50 },
+        { game_player_id: 'gp-2', score: 10 },
+        { game_player_id: 'gp-3', score: 20 },
+        { game_player_id: 'gp-4', score: 0 },
+        { game_player_id: 'gp-1', score: 120 },
+        { game_player_id: 'gp-2', score: 200 },
+        { game_player_id: 'gp-3', score: 30 },
+        { game_player_id: 'gp-4', score: 250 },
+      ],
+      [
+        { game_player_id: 'gp-1', reset_amount: 170 },
+        { game_player_id: 'gp-2', reset_amount: 210 },
+      ],
+    );
+
+    expect(totals).toEqual({
+      'gp-1': 0,
+      'gp-2': 0,
+      'gp-3': 50,
+      'gp-4': 250,
+    });
+  });
+
+  it('supports multiple resets for the same player and ignores unknown ids', () => {
+    const totals = calculateEffectivePlayerTotals(
+      fourPlayersUnsorted,
+      [
+        { game_player_id: 'gp-1', score: 150 },
+        { game_player_id: 'gp-1', score: 120 },
+      ],
+      [
+        { game_player_id: 'gp-1', reset_amount: 150 },
+        { game_player_id: 'gp-1', reset_amount: 120 },
+        { game_player_id: 'unknown', reset_amount: 999 },
+      ],
+    );
+    expect(totals['gp-1']).toBe(0);
+    expect(totals['gp-2']).toBe(0);
   });
 });
 

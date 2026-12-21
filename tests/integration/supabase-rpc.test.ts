@@ -627,4 +627,179 @@ describeIf('Supabase RPCs and RLS (integration)', () => {
     },
     TIMEOUT
   );
+
+  it(
+    'peuncit resets overtaken players >=100, undo restores, and finish uses effective totals',
+    async () => {
+      const host = await signInAnon();
+      const { data: game, error: gameError } = await host.client
+        .from('games')
+        .insert({
+          host_user_id: host.userId,
+          mode: 'local',
+          status: 'active',
+          score_mode: 'free',
+          target_score: 500,
+          host_playing: true,
+          max_players: 4,
+          peuncit_enabled: true,
+        })
+        .select()
+        .single();
+      expect(gameError).toBeNull();
+      const gid = game.id;
+
+      const { data: players, error: playersError } = await host.client
+        .from('game_players')
+        .insert([
+          {
+            game_id: gid,
+            seat: 1,
+            display_name: `P1-${runId}`,
+            user_id: host.userId,
+            is_host: true,
+          },
+          { game_id: gid, seat: 2, display_name: `P2-${runId}`, is_host: false },
+          { game_id: gid, seat: 3, display_name: `P3-${runId}`, is_host: false },
+          { game_id: gid, seat: 4, display_name: `P4-${runId}`, is_host: false },
+        ])
+        .select()
+        .order('seat');
+      expect(playersError).toBeNull();
+      const [p1, p2, p3, p4] = players as Array<{ id: string }>;
+
+      const r1 = await host.client.rpc('submit_round', {
+        p_game_id: gid,
+        p_scores: [
+          { game_player_id: p1.id, score: 50 },
+          { game_player_id: p2.id, score: 10 },
+          { game_player_id: p3.id, score: 20 },
+          { game_player_id: p4.id, score: 0 },
+        ],
+        p_expected_round: 1,
+      });
+      expect(r1.error).toBeNull();
+
+      const r2 = await host.client.rpc('submit_round', {
+        p_game_id: gid,
+        p_scores: [
+          { game_player_id: p1.id, score: 120 },
+          { game_player_id: p2.id, score: 200 },
+          { game_player_id: p3.id, score: 30 },
+          { game_player_id: p4.id, score: 250 },
+        ],
+        p_expected_round: 2,
+      });
+      expect(r2.error).toBeNull();
+
+      const resetRows = await host.client
+        .from('round_resets')
+        .select('round_id, game_player_id, reset_amount')
+        .eq('round_id', r2.data.id);
+      expect(resetRows.error).toBeNull();
+      expect(resetRows.data).toHaveLength(2);
+      const resetByPlayer = new Map(
+        (resetRows.data ?? []).map((row: { game_player_id: string; reset_amount: number }) => [
+          row.game_player_id,
+          row.reset_amount,
+        ]),
+      );
+      expect(resetByPlayer.get(p1.id)).toBe(170);
+      expect(resetByPlayer.get(p2.id)).toBe(210);
+      expect(resetByPlayer.get(p3.id)).toBeUndefined();
+      expect(resetByPlayer.get(p4.id)).toBeUndefined();
+
+      // Undo round 2 cascades reset rows; resubmitting applies them again.
+      const undone = await host.client.rpc('undo_last_round', { p_game_id: gid });
+      expect(undone.error).toBeNull();
+      const afterUndo = await host.client
+        .from('round_resets')
+        .select('*')
+        .eq('round_id', r2.data.id);
+      expect(afterUndo.data).toEqual([]);
+
+      const r2Again = await host.client.rpc('submit_round', {
+        p_game_id: gid,
+        p_scores: [
+          { game_player_id: p1.id, score: 120 },
+          { game_player_id: p2.id, score: 200 },
+          { game_player_id: p3.id, score: 30 },
+          { game_player_id: p4.id, score: 250 },
+        ],
+        p_expected_round: 2,
+      });
+      expect(r2Again.error).toBeNull();
+
+      const r3 = await host.client.rpc('submit_round', {
+        p_game_id: gid,
+        p_scores: [
+          { game_player_id: p1.id, score: 0 },
+          { game_player_id: p2.id, score: 0 },
+          { game_player_id: p3.id, score: 0 },
+          { game_player_id: p4.id, score: 250 },
+        ],
+        p_expected_round: 3,
+      });
+      expect(r3.error).toBeNull();
+
+      const finished = await host.client.rpc('finish_game', {
+        p_game_id: gid,
+        p_shared_win: false,
+      });
+      expect(finished.error).toBeNull();
+      const finishedRows = (finished.data ?? []) as Array<{
+        game_player_id: string;
+        total_score: number;
+        is_winner: boolean;
+      }>;
+      const resultByPlayer = new Map<
+        string,
+        { game_player_id: string; total_score: number; is_winner: boolean }
+      >(finishedRows.map((row) => [row.game_player_id, row]));
+      expect(resultByPlayer.get(p1.id)?.total_score).toBe(0);
+      expect(resultByPlayer.get(p2.id)?.total_score).toBe(0);
+      expect(resultByPlayer.get(p3.id)?.total_score).toBe(50);
+      expect(resultByPlayer.get(p4.id)?.total_score).toBe(500);
+      expect(resultByPlayer.get(p4.id)?.is_winner).toBe(true);
+
+      // Rematch: same players/settings, fresh scores, Peuncit stays on.
+      const rematch = await host.client.rpc('rematch_game', { p_game_id: gid });
+      expect(rematch.error).toBeNull();
+      expect(rematch.data.id).not.toBe(gid);
+      expect(rematch.data.status).toBe('active');
+      expect(rematch.data.peuncit_enabled).toBe(true);
+      expect(rematch.data.target_score).toBe(500);
+      expect(rematch.data.max_players).toBe(4);
+
+      const rematchPlayers = await host.client
+        .from('game_players')
+        .select('seat, display_name')
+        .eq('game_id', rematch.data.id)
+        .order('seat');
+      expect(rematchPlayers.error).toBeNull();
+      expect(rematchPlayers.data?.map((p: { display_name: string }) => p.display_name)).toEqual([
+        `P1-${runId}`,
+        `P2-${runId}`,
+        `P3-${runId}`,
+        `P4-${runId}`,
+      ]);
+
+      const rematchRounds = await host.client
+        .from('rounds')
+        .select('id')
+        .eq('game_id', rematch.data.id);
+      expect(rematchRounds.data).toEqual([]);
+
+      const activeRematch = await host.client.rpc('rematch_game', {
+        p_game_id: rematch.data.id,
+      });
+      expect(activeRematch.error?.message).toContain('game_not_finished');
+
+      const nonHostRematch = await B.client.rpc('rematch_game', {
+        p_game_id: gid,
+      });
+      expect(nonHostRematch.error?.message).toContain('not_host');
+    },
+    TIMEOUT
+  );
 });

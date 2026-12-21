@@ -84,6 +84,11 @@ export function GameHeader({ game, isHost, syncState }: GameHeaderProps) {
             >
               {isHost ? 'Host' : 'Hanya lihat'}
             </span>
+            {game.peuncit_enabled ? (
+              <span className="inline-flex items-center rounded-full border-2 border-card-red bg-card-red/10 px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-ink">
+                Peuncit ≥100
+              </span>
+            ) : null}
           </div>
         </div>
 

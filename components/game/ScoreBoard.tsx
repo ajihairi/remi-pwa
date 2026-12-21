@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { ensureSession } from '@/lib/auth/session';
 import { createClient } from '@/lib/supabase/client';
 import { detectFinish, getNextRoundNumber } from '@/lib/scoring/score';
@@ -13,10 +14,12 @@ import {
   submitRound,
   undoLastRound,
   type GameBundle,
+  type RoundReset,
 } from '@/lib/game/queries';
+import { createRematchGame } from '@/lib/game/service';
 import {
   GameRpcError,
-  calculatePlayerTotals,
+  calculateEffectivePlayerTotals,
   getSeatTotals,
   type RoundPayloadScore,
 } from '@/lib/game/rounds';
@@ -178,9 +181,20 @@ function ConfirmDialog({
 interface FinishedSummaryProps {
   rows: ResultRow[];
   targetScore: number;
+  canRematch: boolean;
+  rematchBusy: boolean;
+  rematchError: string | null;
+  onRematch: () => void;
 }
 
-function FinishedSummary({ rows, targetScore }: FinishedSummaryProps) {
+function FinishedSummary({
+  rows,
+  targetScore,
+  canRematch,
+  rematchBusy,
+  rematchError,
+  onRematch,
+}: FinishedSummaryProps) {
   const winners = rows.filter((row) => row.isWinner);
   const winnerNames = winners.map((row) => row.name);
   const shared = winners.length > 1 || winners.some((row) => row.isSharedWin);
@@ -248,11 +262,43 @@ function FinishedSummary({ rows, targetScore }: FinishedSummaryProps) {
           );
         })}
       </ol>
+
+      {rematchError ? (
+        <div
+          role="alert"
+          className="mt-3 rounded-2xl border-2 border-card-red bg-card-red/10 px-3.5 py-2.5 text-sm font-semibold leading-snug text-ink"
+        >
+          {rematchError}
+        </div>
+      ) : null}
+
+      {canRematch ? (
+        <button
+          type="button"
+          onClick={onRematch}
+          disabled={rematchBusy}
+          aria-busy={rematchBusy}
+          className={`${primaryButtonClass} mt-4`}
+        >
+          {rematchBusy ? (
+            <>
+              <span
+                aria-hidden="true"
+                className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-paper border-t-transparent motion-reduce:animate-none"
+              />
+              Menyiapkan game...
+            </>
+          ) : (
+            'Game selanjutnya — pemain sama'
+          )}
+        </button>
+      ) : null}
     </section>
   );
 }
 
 export function ScoreBoard({ gameId }: { gameId: string }) {
+  const router = useRouter();
   const [phase, setPhase] = useState<Phase>('loading');
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
@@ -276,11 +322,15 @@ export function ScoreBoard({ gameId }: { gameId: string }) {
 
   const [starting, setStarting] = useState(false);
 
+  const [rematchBusy, setRematchBusy] = useState(false);
+  const [rematchError, setRematchError] = useState<string | null>(null);
+
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const savingRef = useRef(false);
   const finishingRef = useRef(false);
   const undoingRef = useRef(false);
   const startingRef = useRef(false);
+  const rematchRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -360,9 +410,10 @@ export function ScoreBoard({ gameId }: { gameId: string }) {
     [bundle],
   );
   const scores = useMemo(() => bundle?.scores ?? [], [bundle]);
+  const resets = useMemo<RoundReset[]>(() => bundle?.resets ?? [], [bundle]);
   const totals = useMemo(
-    () => calculatePlayerTotals(players, scores),
-    [players, scores],
+    () => calculateEffectivePlayerTotals(players, scores, resets),
+    [players, scores, resets],
   );
   const seatTotals = useMemo(
     () => getSeatTotals(players, totals),
@@ -529,9 +580,10 @@ export function ScoreBoard({ gameId }: { gameId: string }) {
       const refreshedPlayers = [...refreshed.players].sort(
         (a, b) => a.seat - b.seat,
       );
-      const refreshedTotals = calculatePlayerTotals(
+      const refreshedTotals = calculateEffectivePlayerTotals(
         refreshedPlayers,
         refreshed.scores,
+        refreshed.resets ?? [],
       );
       const refreshedSeatTotals = getSeatTotals(
         refreshedPlayers,
@@ -697,6 +749,24 @@ export function ScoreBoard({ gameId }: { gameId: string }) {
     }
   }
 
+  async function handleRematch() {
+    if (rematchRef.current || !isHost) return;
+    rematchRef.current = true;
+    setRematchBusy(true);
+    setRematchError(null);
+    setActionError(null);
+
+    try {
+      const client = createClient();
+      const nextGame = await createRematchGame(client, gameId);
+      router.push(`/game/${nextGame.id}`);
+    } catch (error) {
+      setRematchError(errorMessage(error));
+      setRematchBusy(false);
+      rematchRef.current = false;
+    }
+  }
+
   if (phase === 'loading') {
     return (
       <main className="min-h-dvh-safe bg-paper px-safe pt-safe text-ink">
@@ -779,6 +849,18 @@ export function ScoreBoard({ gameId }: { gameId: string }) {
   const game = bundle.game;
   const lastRoundNumber =
     rounds.length > 0 ? rounds[rounds.length - 1].round_number : null;
+  const latestRoundId =
+    rounds.length > 0 ? rounds[rounds.length - 1].id : null;
+  const latestResetNames = latestRoundId
+    ? resets
+        .filter((reset) => reset.round_id === latestRoundId)
+        .map((reset) => {
+          const player = players.find(
+            (entry) => entry.id === reset.game_player_id,
+          );
+          return player?.display_name ?? 'Pemain';
+        })
+    : [];
   const leaderNames = tieLeaders.map((leader) => leader.display_name).join(', ');
 
   return (
@@ -827,6 +909,17 @@ export function ScoreBoard({ gameId }: { gameId: string }) {
               winnerIds={winnerIds}
             />
 
+            {latestResetNames.length > 0 ? (
+              <div
+                role="status"
+                aria-live="polite"
+                className="mx-4 mt-3 rounded-2xl border-2 border-card-red bg-card-red/10 px-3.5 py-2.5 text-sm font-semibold leading-snug text-ink shadow-[2px_2px_0_0_#1A1612]"
+              >
+                <span className="font-bold">Peuncit!</span>{' '}
+                {latestResetNames.join(', ')} disalip dan direset ke 0.
+              </div>
+            ) : null}
+
             {!isHost && game.status === 'active' ? (
               <p className="mx-4 mt-3 rounded-2xl border-2 border-dashed border-ink/40 bg-white/60 px-3.5 py-2.5 text-xs font-semibold leading-relaxed text-muted">
                 Kamu hanya bisa melihat papan skor. Skor diperbarui otomatis
@@ -835,10 +928,24 @@ export function ScoreBoard({ gameId }: { gameId: string }) {
             ) : null}
 
             {game.status === 'finished' ? (
-              <FinishedSummary rows={resultRows} targetScore={targetScore} />
+              <FinishedSummary
+                rows={resultRows}
+                targetScore={targetScore}
+                canRematch={isHost}
+                rematchBusy={rematchBusy}
+                rematchError={rematchError}
+                onRematch={() => {
+                  void handleRematch();
+                }}
+              />
             ) : null}
 
-            <RoundList players={players} rounds={rounds} scores={bundle.scores} />
+            <RoundList
+              players={players}
+              rounds={rounds}
+              scores={bundle.scores}
+              resets={resets}
+            />
 
             {isHost && game.status === 'active' ? (
               <section

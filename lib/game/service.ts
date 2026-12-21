@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { ensureSession } from '@/lib/auth/session';
 import type { CommunityPlayer } from '@/lib/community/service';
 import type { ScoreMode } from '@/lib/scoring/types';
+import { GameRpcError, mapRpcError } from './rounds';
 import {
   HOST_FALLBACK_NAME,
   validateGameSetup,
@@ -12,7 +13,7 @@ import {
 export { HOST_FALLBACK_NAME };
 export type { GameMode, GameSetupInput };
 
-export type GameClient = Pick<SupabaseClient, 'from' | 'auth'>;
+export type GameClient = Pick<SupabaseClient, 'from' | 'auth' | 'rpc'>;
 
 export type GameStatus = 'lobby' | 'active' | 'finished' | 'abandoned';
 
@@ -27,6 +28,7 @@ export interface Game {
   join_code: string | null;
   host_playing: boolean;
   max_players: number;
+  peuncit_enabled?: boolean;
   started_at: string | null;
   finished_at: string | null;
   created_at: string;
@@ -163,6 +165,7 @@ export async function createGame(
     join_code: isOnline ? createJoinCode() : null,
     host_playing: resolvedInput.hostPlaying,
     max_players: sortedPlayers.length,
+    peuncit_enabled: Boolean(resolvedInput.peuncitEnabled),
     started_at: isOnline ? null : now,
   };
 
@@ -219,4 +222,34 @@ export async function createGame(
   }
 
   return game;
+}
+
+/**
+ * Creates the next game with the same players, seat order, roster mappings,
+ * community, and settings (Peuncit included), with fresh scores and a new
+ * join code/lobby for online games. Only the previous host may call this.
+ */
+export async function createRematchGame(
+  client: GameClient,
+  previousGameId: string,
+): Promise<Game> {
+  await ensureSession(client);
+  const trimmedId = (previousGameId ?? '').trim();
+  if (!trimmedId) {
+    throw new Error('Game tidak ditemukan.');
+  }
+
+  const { data, error } = await client.rpc('rematch_game', {
+    p_game_id: trimmedId,
+  });
+
+  if (error) {
+    const mapped = mapRpcError(error.message || error.code || '');
+    throw new GameRpcError(mapped.code, mapped.message);
+  }
+  if (!data) {
+    throw new Error('Gagal membuat game selanjutnya.');
+  }
+
+  return data as Game;
 }

@@ -23,6 +23,7 @@ export interface GameSetupInput {
   scoreMode: ScoreMode;
   targetScore: number;
   communityId?: string | null;
+  peuncitEnabled?: boolean;
 }
 
 export type GameSetupValidation =

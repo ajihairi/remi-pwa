@@ -1,5 +1,6 @@
 import type {
   FinishResult,
+  PeuncitRoundResult,
   PlayerSlot,
   RoundInput,
   ScoreMode,
@@ -7,6 +8,60 @@ import type {
 } from './types';
 
 const INTEGER_PATTERN = /^-?\d+$/;
+
+export const PEUNCIT_THRESHOLD = 100;
+
+/**
+ * Applies the Peuncit (overtake reset) rule for one round.
+ *
+ * A player is peuncit when their candidate total (previous effective total
+ * plus this round's score) is at least `threshold` (100) AND another player
+ * was strictly behind them before the round but is strictly ahead after it.
+ * All victims reset to 0 simultaneously; the overtaker keeps their score
+ * unless they were also overtaken by someone else.
+ */
+export function applyPeuncitRound(
+  previousTotals: Record<number, number>,
+  roundScores: Record<number, number>,
+  threshold: number = PEUNCIT_THRESHOLD,
+): PeuncitRoundResult {
+  const seats = Array.from(
+    new Set([
+      ...Object.keys(previousTotals).map(Number),
+      ...Object.keys(roundScores).map(Number),
+    ]),
+  )
+    .filter((seat) => Number.isFinite(seat))
+    .sort((a, b) => a - b);
+
+  const candidateTotals: Record<number, number> = {};
+  const previousNormalized: Record<number, number> = {};
+
+  for (const seat of seats) {
+    const previous = previousTotals[seat] ?? 0;
+    previousNormalized[seat] = previous;
+    candidateTotals[seat] = previous + (roundScores[seat] ?? 0);
+  }
+
+  const resetSeats = seats.filter((seat) => {
+    if (candidateTotals[seat] < threshold) return false;
+
+    return seats.some(
+      (other) =>
+        other !== seat &&
+        previousNormalized[other] < previousNormalized[seat] &&
+        candidateTotals[other] > candidateTotals[seat],
+    );
+  });
+
+  const finalTotals: Record<number, number> = {};
+  const resetSet = new Set(resetSeats);
+  for (const seat of seats) {
+    finalTotals[seat] = resetSet.has(seat) ? 0 : candidateTotals[seat];
+  }
+
+  return { candidateTotals, resetSeats, finalTotals };
+}
 
 export function validateScoreInput(
   raw: string,

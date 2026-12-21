@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
+  PEUNCIT_THRESHOLD,
+  applyPeuncitRound,
   validateScoreInput,
   isValidTargetScore,
   calculateTotals,
@@ -179,6 +181,92 @@ describe('detectFinish', () => {
       winners: [],
       isTie: false,
     });
+  });
+});
+
+describe('applyPeuncitRound', () => {
+  it('uses threshold 100', () => {
+    expect(PEUNCIT_THRESHOLD).toBe(100);
+  });
+
+  it('resets overtaken players at or above 100 (A=170, B=210 by D=250)', () => {
+    const result = applyPeuncitRound(
+      { 1: 50, 2: 10, 3: 20, 4: 0 },
+      { 1: 120, 2: 200, 3: 30, 4: 250 },
+    );
+    expect(result.candidateTotals).toEqual({ 1: 170, 2: 210, 3: 50, 4: 250 });
+    expect(result.resetSeats).toEqual([1, 2]);
+    expect(result.finalTotals).toEqual({ 1: 0, 2: 0, 3: 50, 4: 250 });
+  });
+
+  it('treats exactly 100 as eligible for peuncit', () => {
+    const result = applyPeuncitRound(
+      { 1: 50, 2: 10 },
+      { 1: 50, 2: 100 },
+    );
+    expect(result.candidateTotals).toEqual({ 1: 100, 2: 110 });
+    expect(result.resetSeats).toEqual([1]);
+    expect(result.finalTotals).toEqual({ 1: 0, 2: 110 });
+  });
+
+  it('does not peuncit below 100 even if overtaken', () => {
+    const result = applyPeuncitRound(
+      { 1: 60, 2: 10 },
+      { 1: 30, 2: 100 },
+    );
+    expect(result.candidateTotals).toEqual({ 1: 90, 2: 110 });
+    expect(result.resetSeats).toEqual([]);
+    expect(result.finalTotals).toEqual({ 1: 90, 2: 110 });
+  });
+
+  it('does not peuncit on an exact tie (200 vs 200)', () => {
+    const result = applyPeuncitRound(
+      { 1: 100, 2: 50 },
+      { 1: 100, 2: 150 },
+    );
+    expect(result.candidateTotals).toEqual({ 1: 200, 2: 200 });
+    expect(result.resetSeats).toEqual([]);
+    expect(result.finalTotals).toEqual({ 1: 200, 2: 200 });
+  });
+
+  it('requires the overtaker to have been strictly behind before the round', () => {
+    const result = applyPeuncitRound(
+      { 1: 50, 2: 50 },
+      { 1: 100, 2: 200 },
+    );
+    expect(result.resetSeats).toEqual([]);
+    expect(result.finalTotals).toEqual({ 1: 150, 2: 250 });
+  });
+
+  it('resets multiple victims simultaneously when a low player overtakes them', () => {
+    const result = applyPeuncitRound(
+      { 1: 150, 2: 160, 3: 50, 4: 180 },
+      { 1: 10, 2: 10, 3: 300, 4: 10 },
+    );
+    // Candidate: A160 B170 C350 D190. Before: D180 > B160 > A150 > C50.
+    // C overtakes D, B, A; A, B, D all end >=100 and below C -> reset.
+    expect(result.candidateTotals).toEqual({ 1: 160, 2: 170, 3: 350, 4: 190 });
+    expect(result.resetSeats).toEqual([1, 2, 4]);
+    expect(result.finalTotals).toEqual({ 1: 0, 2: 0, 3: 350, 4: 0 });
+  });
+
+  it('does not reset players who remain ahead of everyone', () => {
+    const result = applyPeuncitRound(
+      { 1: 200, 2: 150, 3: 50 },
+      { 1: 10, 2: 10, 3: 20 },
+    );
+    expect(result.candidateTotals).toEqual({ 1: 210, 2: 160, 3: 70 });
+    expect(result.resetSeats).toEqual([]);
+    expect(result.finalTotals).toEqual({ 1: 210, 2: 160, 3: 70 });
+  });
+
+  it('skips peuncit when no one reaches threshold', () => {
+    const result = applyPeuncitRound(
+      { 1: 40, 2: 10 },
+      { 1: 10, 2: 40 },
+    );
+    expect(result.resetSeats).toEqual([]);
+    expect(result.finalTotals).toEqual({ 1: 50, 2: 50 });
   });
 });
 

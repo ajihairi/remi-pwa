@@ -104,6 +104,32 @@ export function calculatePlayerTotals(
   return totals;
 }
 
+export interface PlayerResetLike {
+  game_player_id: string;
+  reset_amount: number;
+}
+
+/**
+ * Effective totals subtract stored Peuncit reset amounts from the raw sum of
+ * round scores. Each stored reset_amount already includes all earlier scores
+ * and resets up to that round, so simple subtraction is exact.
+ */
+export function calculateEffectivePlayerTotals(
+  players: Array<{ id: string; seat: number }>,
+  scores: PlayerScoreLike[],
+  resets: PlayerResetLike[] = [],
+): Record<string, number> {
+  const totals = calculatePlayerTotals(players, scores);
+
+  for (const reset of resets) {
+    if (Object.prototype.hasOwnProperty.call(totals, reset.game_player_id)) {
+      totals[reset.game_player_id] -= reset.reset_amount;
+    }
+  }
+
+  return totals;
+}
+
 export function getSeatTotals(
   players: Array<{ id: string; seat: number }>,
   totals: Record<string, number>,
@@ -145,6 +171,10 @@ const RPC_ERROR_MESSAGES: Record<string, string> = {
   invalid_player_count: 'Jumlah pemain harus 2–4 orang untuk memulai game.',
   game_full: 'Lobby sudah penuh.',
   name_required: 'Nama wajib diisi.',
+  game_not_finished:
+    'Game selanjutnya hanya bisa dibuat setelah game ini selesai.',
+  join_code_generation_failed:
+    'Gagal membuat kode lobby baru. Coba lagi.',
 };
 
 const RPC_ERROR_CODES = Object.keys(RPC_ERROR_MESSAGES);

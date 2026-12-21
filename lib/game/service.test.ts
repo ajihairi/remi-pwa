@@ -3,6 +3,7 @@ import {
   HOST_FALLBACK_NAME,
   createGame,
   createJoinCode,
+  createRematchGame,
   getProfileDisplayName,
   listCommunityRosterForSetup,
   type GameClient,
@@ -19,9 +20,11 @@ function createFakeClient(
   options: {
     session?: { user: { id: string; is_anonymous?: boolean } } | null;
     tables?: Record<string, TableSpec>;
+    rpcResults?: Record<string, Result>;
   } = {},
 ) {
   const calls: RecordedCall[] = [];
+  const rpcCalls: Array<{ fn: string; args: Record<string, unknown> }> = [];
 
   const getSession = vi.fn(async () => ({
     data: {
@@ -90,12 +93,20 @@ function createFakeClient(
     return builder;
   }
 
+  const rpc = vi.fn(
+    async (fn: string, args: Record<string, unknown>): Promise<Result> => {
+      rpcCalls.push({ fn, args });
+      return options.rpcResults?.[fn] ?? { data: null, error: null };
+    },
+  );
+
   const client = {
     auth: { getSession, signInAnonymously },
     from,
+    rpc,
   } as unknown as GameClient;
 
-  return { client, calls, getSession, signInAnonymously };
+  return { client, calls, getSession, signInAnonymously, rpcCalls, rpc };
 }
 
 function callsFor(calls: RecordedCall[], table: string, method: string) {
@@ -179,6 +190,7 @@ describe('createGame', () => {
         'join_code',
         'max_players',
         'mode',
+        'peuncit_enabled',
         'score_mode',
         'started_at',
         'status',
@@ -195,6 +207,7 @@ describe('createGame', () => {
       join_code: null,
       host_playing: true,
       max_players: 2,
+      peuncit_enabled: false,
     });
     expect(typeof gamePayload.started_at).toBe('string');
     expect(Number.isNaN(Date.parse(String(gamePayload.started_at)))).toBe(false);
@@ -233,6 +246,34 @@ describe('createGame', () => {
       user_id: null,
       is_host: false,
     });
+  });
+
+  it('persists peuncit_enabled when the Peuncit rule is turned on', async () => {
+    const { client, calls } = createFakeClient({
+      tables: {
+        games: (ops) => {
+          const payload = payloadFor<Record<string, unknown>>(ops, 'games', 'insert');
+          return {
+            data: {
+              id: 'game-peuncit',
+              created_at: '2026-12-21T00:00:00.000Z',
+              ...payload,
+            },
+            error: null,
+          };
+        },
+        game_players: { data: null, error: null },
+      },
+    });
+
+    await createGame(client, baseInput({ peuncitEnabled: true }));
+
+    const gamePayload = payloadFor<Record<string, unknown>>(
+      calls,
+      'games',
+      'insert',
+    );
+    expect(gamePayload.peuncit_enabled).toBe(true);
   });
 
   it('inserts an online lobby game with 6-char join code and null started_at', async () => {
@@ -630,6 +671,56 @@ describe('createGame', () => {
 
     await expect(createGame(client, baseInput())).rejects.toThrow(/insert failed/);
     expect(callsFor(calls, 'games', 'delete')).toHaveLength(1);
+  });
+});
+
+describe('createRematchGame', () => {
+  it('creates the next game via rematch_game RPC and returns the new game', async () => {
+    const nextGame = {
+      id: 'game-next',
+      host_user_id: 'host-1',
+      community_id: 'comm-1',
+      mode: 'local',
+      status: 'active',
+      score_mode: 'step5',
+      target_score: 1000,
+      join_code: null,
+      host_playing: true,
+      max_players: 3,
+      peuncit_enabled: true,
+      started_at: '2026-12-21T00:00:00.000Z',
+      finished_at: null,
+      created_at: '2026-12-21T00:00:00.000Z',
+    };
+    const { client, rpcCalls } = createFakeClient({
+      rpcResults: { rematch_game: { data: nextGame, error: null } },
+    });
+
+    const result = await createRematchGame(client, 'game-old');
+
+    expect(result).toEqual(nextGame);
+    expect(rpcCalls).toEqual([
+      { fn: 'rematch_game', args: { p_game_id: 'game-old' } },
+    ]);
+  });
+
+  it('maps rematch RPC errors to friendly GameRpcError messages', async () => {
+    const { client } = createFakeClient({
+      rpcResults: {
+        rematch_game: { data: null, error: { message: 'game_not_finished' } },
+      },
+    });
+
+    await expect(createRematchGame(client, 'game-old')).rejects.toMatchObject({
+      code: 'game_not_finished',
+      message: expect.stringMatching(/selesai/i),
+    });
+  });
+
+  it('rejects a blank previous game id without calling RPC', async () => {
+    const { client, rpcCalls } = createFakeClient();
+    await expect(createRematchGame(client, '   ')).rejects.toThrow(/tidak ditemukan/i);
+    expect(rpcCalls).toHaveLength(0);
   });
 });
 

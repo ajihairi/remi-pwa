@@ -19,3 +19,9 @@ export type FinishResult = {
   winners: number[];
   isTie: boolean;
 };
+
+export type PeuncitRoundResult = {
+  candidateTotals: Record<number, number>;
+  resetSeats: number[];
+  finalTotals: Record<number, number>;
+};
