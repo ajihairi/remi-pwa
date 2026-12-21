@@ -13,7 +13,6 @@ import {
   submitRound,
   undoLastRound,
   type GameBundle,
-  type GamePlayer,
 } from '@/lib/game/queries';
 import {
   GameRpcError,
@@ -23,6 +22,7 @@ import {
 } from '@/lib/game/rounds';
 import { useGameRealtime } from '@/lib/hooks/useGameRealtime';
 import { GameHeader, type SyncState } from './GameHeader';
+import { Lobby } from './Lobby';
 import { TotalBar } from './TotalBar';
 import { RoundList } from './RoundList';
 import { RoundInputSheet } from './RoundInputSheet';
@@ -31,7 +31,6 @@ import { playerColor } from './playerColor';
 import { useModalDialog } from './useModalDialog';
 
 type Phase = 'loading' | 'ready' | 'error' | 'not-found';
-type CopiedKind = 'code' | 'link' | null;
 
 interface ResultRow {
   playerId: string;
@@ -176,161 +175,6 @@ function ConfirmDialog({
   );
 }
 
-interface LobbyCardProps {
-  joinCode: string | null;
-  players: GamePlayer[];
-  isHost: boolean;
-  starting: boolean;
-  copied: CopiedKind;
-  onStart: () => void;
-  onCopyCode: () => void;
-  onShare: () => void;
-}
-
-function LobbyCard({
-  joinCode,
-  players,
-  isHost,
-  starting,
-  copied,
-  onStart,
-  onCopyCode,
-  onShare,
-}: LobbyCardProps) {
-  const sortedPlayers = [...players].sort((a, b) => a.seat - b.seat);
-  const canStart = sortedPlayers.length >= 2 && sortedPlayers.length <= 4;
-
-  return (
-    <section
-      aria-labelledby="lobby-heading"
-      className="mx-4 mt-2 rounded-3xl border-2 border-ink bg-white/80 p-4 shadow-[4px_4px_0_0_#1A1612]"
-    >
-      <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.22em] text-muted">
-        Lobby online
-      </p>
-      <h2
-        id="lobby-heading"
-        className="mt-1 font-display text-2xl font-bold leading-tight text-ink"
-      >
-        Undang pemain lain
-      </h2>
-      <p className="mt-1.5 text-sm leading-relaxed text-muted">
-        Bagikan kode 6 karakter di bawah. Pemain lain bergabung lewat tautan
-        undangan sebelum host memulai game.
-      </p>
-
-      <div className="mt-4 rounded-2xl border-2 border-ink bg-felt px-4 py-3 text-center text-paper shadow-[3px_3px_0_0_#1A1612]">
-        <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.22em] text-paper/80">
-          Kode gabung
-        </p>
-        <p
-          className="mt-1 font-mono text-3xl font-bold tracking-[0.28em] text-paper"
-          aria-label={joinCode ? `Kode gabung ${joinCode}` : 'Kode gabung belum tersedia'}
-        >
-          {joinCode ?? '—'}
-        </p>
-      </div>
-
-      {joinCode ? (
-        <div className="mt-3 grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={onCopyCode}
-            className={`${secondaryButtonClass} min-h-12 text-base`}
-          >
-            Salin kode
-          </button>
-          <button
-            type="button"
-            onClick={onShare}
-            className={`${secondaryButtonClass} min-h-12 text-base`}
-          >
-            Bagikan
-          </button>
-        </div>
-      ) : null}
-
-      <p role="status" aria-live="polite" className="mt-2 min-h-5 text-center text-xs font-semibold text-felt">
-        {copied === 'code'
-          ? 'Kode disalin!'
-          : copied === 'link'
-            ? 'Tautan undangan disalin!'
-            : ''}
-      </p>
-
-      <div className="mt-3">
-        <p className="text-sm font-bold text-ink">
-          Pemain di lobby ({sortedPlayers.length}/4)
-        </p>
-        {sortedPlayers.length === 0 ? (
-          <p className="mt-1.5 text-xs leading-relaxed text-muted">
-            Belum ada pemain terdaftar.
-          </p>
-        ) : (
-          <ul className="mt-2 flex flex-col gap-1.5">
-            {sortedPlayers.map((player) => {
-              const color = playerColor(player.seat);
-              return (
-                <li
-                  key={player.id}
-                  className="flex min-w-0 items-center gap-2 rounded-xl border-2 border-ink/20 bg-paper px-3 py-2"
-                >
-                  <span
-                    aria-hidden="true"
-                    className={`h-2.5 w-2.5 shrink-0 rounded-full border border-ink ${color.dot}`}
-                  />
-                  <span
-                    className="min-w-0 flex-1 truncate text-sm font-semibold text-ink"
-                    title={player.display_name}
-                  >
-                    {player.display_name}
-                  </span>
-                  <span className="shrink-0 font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted">
-                    Kursi {player.seat}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
-
-      {isHost ? (
-        <div className="mt-4">
-          <button
-            type="button"
-            onClick={onStart}
-            disabled={!canStart || starting}
-            aria-busy={starting}
-            className={primaryButtonClass}
-          >
-            {starting ? (
-              <>
-                <span
-                  aria-hidden="true"
-                  className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-paper border-t-transparent motion-reduce:animate-none"
-                />
-                Memulai...
-              </>
-            ) : (
-              'Mulai Game'
-            )}
-          </button>
-          {!canStart ? (
-            <p className="mt-2 text-xs leading-relaxed text-muted">
-              Minimal 2 pemain dan maksimal 4 pemain untuk memulai game.
-            </p>
-          ) : null}
-        </div>
-      ) : (
-        <p className="mt-4 rounded-2xl border-2 border-dashed border-ink/40 bg-paper px-3.5 py-2.5 text-center text-xs font-semibold leading-relaxed text-muted">
-          Menunggu host memulai game. Papan skor akan terbuka otomatis.
-        </p>
-      )}
-    </section>
-  );
-}
-
 interface FinishedSummaryProps {
   rows: ResultRow[];
   targetScore: number;
@@ -431,10 +275,8 @@ export function ScoreBoard({ gameId }: { gameId: string }) {
   const [undoError, setUndoError] = useState<string | null>(null);
 
   const [starting, setStarting] = useState(false);
-  const [copied, setCopied] = useState<CopiedKind>(null);
 
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const savingRef = useRef(false);
   const finishingRef = useRef(false);
   const undoingRef = useRef(false);
@@ -481,7 +323,6 @@ export function ScoreBoard({ gameId }: { gameId: string }) {
   useEffect(
     () => () => {
       if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
-      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
     },
     [],
   );
@@ -615,51 +456,6 @@ export function ScoreBoard({ gameId }: { gameId: string }) {
     () => resultRows.filter((row) => row.isWinner).map((row) => row.playerId),
     [resultRows],
   );
-
-  function flashCopied(kind: CopiedKind) {
-    setCopied(kind);
-    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
-    copyTimerRef.current = setTimeout(() => setCopied(null), 2500);
-  }
-
-  async function handleCopyCode() {
-    const code = bundle?.game.join_code;
-    if (!code) return;
-    try {
-      await navigator.clipboard.writeText(code);
-      flashCopied('code');
-    } catch {
-      setActionError('Gagal menyalin kode. Salin kode secara manual.');
-    }
-  }
-
-  async function handleShare() {
-    const code = bundle?.game.join_code;
-    if (!code) return;
-    const url = `${window.location.origin}/join/${code}`;
-
-    if (typeof navigator.share === 'function') {
-      try {
-        await navigator.share({
-          title: 'Remi Score Keeper',
-          text: `Gabung game Remi dengan kode ${code}`,
-          url,
-        });
-        return;
-      } catch (error) {
-        if (error instanceof DOMException && error.name === 'AbortError') {
-          return;
-        }
-      }
-    }
-
-    try {
-      await navigator.clipboard.writeText(url);
-      flashCopied('link');
-    } catch {
-      setActionError('Gagal membagikan tautan. Salin kode secara manual.');
-    }
-  }
 
   async function handleStartGame() {
     if (startingRef.current) return;
@@ -1008,20 +804,13 @@ export function ScoreBoard({ gameId }: { gameId: string }) {
         ) : null}
 
         {game.status === 'lobby' ? (
-          <LobbyCard
+          <Lobby
             joinCode={game.join_code}
             players={players}
             isHost={isHost}
             starting={starting}
-            copied={copied}
             onStart={() => {
               void handleStartGame();
-            }}
-            onCopyCode={() => {
-              void handleCopyCode();
-            }}
-            onShare={() => {
-              void handleShare();
             }}
           />
         ) : game.status === 'abandoned' ? (
