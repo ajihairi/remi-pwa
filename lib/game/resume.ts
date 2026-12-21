@@ -38,6 +38,8 @@ type PlayerRow = {
 
 const RESUMABLE_STATUSES = ['active', 'lobby'] as const;
 
+export const MAX_RESUMABLE_GAMES = 3;
+
 /**
  * Lists in-progress games the current user can continue: games they host
  * plus games they joined as a participant. RLS still scopes every query.
@@ -146,5 +148,6 @@ export async function listResumableGames(
       // Active games first, then newest first.
       if (a.status !== b.status) return a.status === 'active' ? -1 : 1;
       return b.created_at.localeCompare(a.created_at);
-    });
+    })
+    .slice(0, MAX_RESUMABLE_GAMES);
 }

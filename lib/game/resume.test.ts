@@ -125,6 +125,24 @@ describe('listResumableGames', () => {
     expect(statusFilter?.args[1]).toEqual(['active', 'lobby']);
   });
 
+  it('caps the resumable list at 3 games, active first then newest', async () => {
+    const games = [
+      { ...hostGame, id: 'g1', status: 'active', created_at: '2026-12-21T10:00:00.000Z' },
+      { ...hostGame, id: 'g2', status: 'active', created_at: '2026-12-21T12:00:00.000Z' },
+      { ...hostGame, id: 'g3', status: 'lobby', created_at: '2026-12-21T13:00:00.000Z' },
+      { ...hostGame, id: 'g4', status: 'active', created_at: '2026-12-21T11:00:00.000Z' },
+    ];
+    const { client } = createFakeClient({
+      tables: {
+        games: { data: games, error: null },
+        game_players: { data: [], error: null },
+      },
+    });
+
+    const resumable = await listResumableGames(client, 'user-1');
+    expect(resumable.map((game) => game.id)).toEqual(['g2', 'g4', 'g1']);
+  });
+
   it('returns an empty list for blank user id without querying', async () => {
     const { client, calls } = createFakeClient({ tables: {} });
     await expect(listResumableGames(client, '   ')).resolves.toEqual([]);
