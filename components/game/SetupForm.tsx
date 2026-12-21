@@ -15,6 +15,7 @@ import {
 } from '@/lib/game/service';
 import {
   HOST_FALLBACK_NAME,
+  resolveSeatCommunityPlayerId,
   validateGameSetup,
   type GameMode,
   type GameSetupInput,
@@ -183,6 +184,7 @@ export function SetupForm() {
   }
 
   function handleMappingChange(seat: number, rosterId: string) {
+    if (seat === 1 && hostPlaying) return;
     setMapping((previous) => ({ ...previous, [seat]: rosterId }));
     if (rosterId) {
       const player = roster.find((entry) => entry.id === rosterId);
@@ -205,7 +207,14 @@ export function SetupForm() {
       return {
         seat,
         displayName,
-        communityPlayerId: communityId ? (mapping[seat] || null) : null,
+        communityPlayerId: resolveSeatCommunityPlayerId({
+          seat,
+          hostPlaying,
+          hostDisplayName: hostName,
+          communityId,
+          roster,
+          mapping,
+        }),
       };
     });
 
@@ -555,7 +564,8 @@ export function SetupForm() {
                         </p>
                       ) : null}
 
-                      {communityId &&
+                      {!isLockedHost &&
+                      communityId &&
                       !rosterLoading &&
                       !rosterError &&
                       roster.length > 0 ? (

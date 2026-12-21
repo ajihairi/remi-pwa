@@ -544,7 +544,7 @@ describe('createGame', () => {
     });
 
     await expect(createGame(client, baseInput())).rejects.toThrow(/insert failed/);
-    expect(callsFor(calls, 'games', 'delete').length).toBeGreaterThanOrEqual(0);
+    expect(callsFor(calls, 'games', 'delete')).toHaveLength(1);
   });
 });
 

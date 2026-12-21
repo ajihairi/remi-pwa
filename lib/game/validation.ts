@@ -29,7 +29,45 @@ export type GameSetupValidation =
   | { ok: true }
   | { ok: false; errors: string[] };
 
+export interface SeatCommunityMappingInput {
+  seat: number;
+  hostPlaying: boolean;
+  hostDisplayName?: string | null;
+  communityId?: string | null;
+  roster: Array<{ id: string; display_name: string }>;
+  mapping: Record<number, string>;
+}
+
 const VALID_SCORE_MODES: readonly ScoreMode[] = ['free', 'step5'];
+
+/**
+ * Resolves the roster id safely for a seat. The locked host seat (seat 1 when
+ * hostPlaying) may only link to a roster entry whose name matches the host
+ * display name, so game_players display_name and community_player_id never
+ * disagree. Non-host seats may map to any roster entry.
+ */
+export function resolveSeatCommunityPlayerId(
+  input: SeatCommunityMappingInput,
+): string | null {
+  const communityId = (input.communityId ?? '').trim();
+  if (!communityId) return null;
+
+  const rosterId = input.mapping[input.seat];
+  if (!rosterId) return null;
+
+  const entry = input.roster.find((item) => item.id === rosterId);
+  if (!entry) return null;
+
+  if (input.seat === 1 && input.hostPlaying) {
+    const hostName = (
+      (input.hostDisplayName ?? '').trim() || HOST_FALLBACK_NAME
+    ).toLowerCase();
+    const rosterName = entry.display_name.trim().toLowerCase();
+    return rosterName && rosterName === hostName ? rosterId : null;
+  }
+
+  return rosterId;
+}
 
 export function validateGameSetup(input: GameSetupInput): GameSetupValidation {
   const errors: string[] = [];

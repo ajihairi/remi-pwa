@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  resolveSeatCommunityPlayerId,
   validateGameSetup,
   type GameSetupInput,
   type GameSetupPlayerInput,
@@ -244,5 +245,66 @@ describe('validateGameSetup', () => {
       );
       expect(result).toEqual({ ok: true });
     });
+  });
+});
+
+describe('resolveSeatCommunityPlayerId', () => {
+  const roster = [
+    { id: 'roster-budi', display_name: 'Budi' },
+    { id: 'roster-siti', display_name: 'Siti' },
+  ];
+
+  function resolve(
+    overrides: Partial<Parameters<typeof resolveSeatCommunityPlayerId>[0]> = {},
+  ) {
+    return resolveSeatCommunityPlayerId({
+      seat: 1,
+      hostPlaying: true,
+      hostDisplayName: 'Budi',
+      communityId: 'comm-1',
+      roster,
+      mapping: {},
+      ...overrides,
+    });
+  }
+
+  it('returns null when no community or no mapping selected', () => {
+    expect(resolve({ mapping: { 1: 'roster-budi' }, communityId: null })).toBeNull();
+    expect(resolve({ mapping: {} })).toBeNull();
+  });
+
+  it('drops mismatched roster mapping for the locked host seat', () => {
+    expect(resolve({ mapping: { 1: 'roster-siti' } })).toBeNull();
+  });
+
+  it('keeps roster mapping for host seat when roster name matches host name', () => {
+    expect(
+      resolve({
+        hostDisplayName: '  budi  ',
+        mapping: { 1: 'roster-budi' },
+      }),
+    ).toBe('roster-budi');
+  });
+
+  it('drops unknown roster ids', () => {
+    expect(resolve({ mapping: { 1: 'roster-missing' } })).toBeNull();
+  });
+
+  it('allows arbitrary roster mapping for seat 1 when host is not playing', () => {
+    expect(
+      resolve({
+        hostPlaying: false,
+        mapping: { 1: 'roster-siti' },
+      }),
+    ).toBe('roster-siti');
+  });
+
+  it('allows arbitrary roster mapping for non-host seats', () => {
+    expect(
+      resolve({
+        seat: 2,
+        mapping: { 2: 'roster-siti' },
+      }),
+    ).toBe('roster-siti');
   });
 });
