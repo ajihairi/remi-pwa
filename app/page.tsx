@@ -125,6 +125,10 @@ export default function HomePage() {
 
   return (
     <main className="mx-auto flex min-h-dvh-safe w-full max-w-md flex-col px-5 pb-6 pt-4 text-ink">
+      <div
+        className="sticky z-40 -mx-5 -mt-4 border-b-2 border-ink/10 bg-paper/95 px-5 pb-2 pt-4 backdrop-blur"
+        style={{ top: 'env(safe-area-inset-top)' }}
+      >
       <header className="remi-deal flex flex-wrap items-center justify-between gap-2">
         <Link
           href="/"
@@ -193,6 +197,7 @@ export default function HomePage() {
           ) : null}
         </div>
       </header>
+      </div>
 
       {signOutError ? (
         <p

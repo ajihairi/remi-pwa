@@ -11,6 +11,7 @@ import {
 } from '@/lib/game/join';
 import { GameRpcError } from '@/lib/game/rounds';
 import { createClient } from '@/lib/supabase/client';
+import { PageHeader } from '@/components/nav/PageHeader';
 
 const inputBaseClass =
   'min-h-12 w-full rounded-xl border-2 bg-white px-3.5 py-2.5 text-base text-ink placeholder:text-muted/70 shadow-[2px_2px_0_0_#1A1612] transition disabled:cursor-not-allowed disabled:opacity-70';
@@ -81,24 +82,7 @@ export function JoinForm({ code }: { code: string }) {
   return (
     <main className="min-h-dvh-safe bg-paper px-safe pb-safe pt-safe text-ink">
       <div className="mx-auto flex min-h-dvh-safe w-full max-w-md flex-col px-5 pb-8 pt-4">
-        <header className="flex items-center justify-between gap-3">
-          <Link
-            href="/"
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-full border-2 border-ink bg-paper px-4 text-sm font-bold text-ink shadow-[2px_2px_0_0_#1A1612] transition active:translate-x-0.5 active:translate-y-0.5 active:shadow-none motion-reduce:transition-none"
-          >
-            <span aria-hidden="true">←</span>
-            Beranda
-          </Link>
-          <span className="flex items-center gap-1 font-display text-lg font-bold tracking-tight">
-            <span aria-hidden="true" className="text-card-red">
-              ♥
-            </span>
-            <span>Remi</span>
-            <span aria-hidden="true" className="text-felt">
-              ♣
-            </span>
-          </span>
-        </header>
+        <PageHeader />
 
         <section className="mt-8">
           <p className="font-mono text-xs font-semibold uppercase tracking-[0.22em] text-muted">
