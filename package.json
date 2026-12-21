@@ -12,7 +12,7 @@
     "test:integration": "node --env-file=.env.local ./node_modules/vitest/vitest.mjs run tests/integration",
     "pages:build": "next-on-pages",
     "pages:preview": "wrangler pages dev .vercel/output/static --compatibility-flag=nodejs_compat",
-    "pages:deploy": "wrangler pages deploy .vercel/output/static --project-name=remikopjan --branch=site/remikopjan"
+    "pages:deploy": "wrangler pages deploy .vercel/output/static --project-name=remikuy --branch=site/remikopjan"
   },
   "dependencies": {
     "@supabase/ssr": "^0.5.2",

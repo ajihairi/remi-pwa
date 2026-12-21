@@ -4,7 +4,7 @@
 
 Production branches:
 - `main` — general Remi app (Vercel production).
-- `site/remikopjan` — Cloudflare Pages production for the Kopjan site (`remikopjan.pages.dev`).
+- `site/remikopjan` — Cloudflare Pages production for the Kopjan site (`remikuy.pages.dev`).
 
 Rules:
 1. **Never commit directly to `main` or `site/remikopjan`.**
