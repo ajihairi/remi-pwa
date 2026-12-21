@@ -4,6 +4,16 @@ Mobile-first installable PWA for keeping score in Remi card games: pass-and-play
 local games, online rooms joined by 6-character code, optional community
 rosters, and per-community leaderboards.
 
+## Screenshots
+
+| Home | Setup game (Aturan Peuncit) | Skor Peuncit |
+| --- | --- | --- |
+| <img src="docs/screenshots/01-home.png" width="220" alt="Home Meja Remi" /> | <img src="docs/screenshots/02-setup-peuncit.png" width="220" alt="Setup game dengan toggle Aturan Peuncit" /> | <img src="docs/screenshots/03-scoreboard-peuncit.png" width="220" alt="Scoreboard dengan Peuncit reset" /> |
+
+| Finish + Rematch pemain sama | History |
+| --- | --- |
+| <img src="docs/screenshots/04-finished-rematch.png" width="220" alt="Layar finish dengan tombol game selanjutnya pemain sama" /> | <img src="docs/screenshots/05-history.png" width="220" alt="Riwayat game" /> |
+
 ## Features
 
 - **Game setup** — 2–4 players, host plays or keeps score only, free numeric
@@ -16,6 +26,13 @@ rosters, and per-community leaderboards.
 - **Scoreboard** — per-round score entry, undo last round, finish detection at
   target, tie dialog (shared win or one extra round), read-only realtime view
   for online participants.
+- **Aturan Peuncit (optional)** — after each round, a player with effective
+  total ≥ 100 who is strictly overtaken by another player (ties excluded) is
+  reset to 0. Resets are stored as `round_resets`, applied atomically in
+  `submit_round`, cascade on undo, and count toward final totals/leaderboard.
+- **Rematch** — finished screen has “Game selanjutnya — pemain sama” to create
+  the next game with the same players, roster mappings, community, and settings
+  (scores reset; online gets a fresh lobby/join code).
 - **Communities & leaderboard** — roster entries for players without accounts,
   optional roster linking/claiming, and per-community leaderboard ranked by
   wins, total points, then games played (negative points are preserved).
@@ -70,6 +87,10 @@ Postgres (RLS and SECURITY DEFINER RPCs), Vitest + Testing Library.
      community creation RPC.
    - `20261221030000_game_max_players.sql` — persists `games.max_players` (2–4)
      so online lobbies can start with open seats; join/start RPCs enforce it.
+   - `20261221040000_peuncit.sql` — `games.peuncit_enabled`, `round_resets`
+     table/RLS, and updated `submit_round` / `finish_game` effective totals.
+   - `20261221050000_rematch.sql` — atomic `rematch_game` RPC for same-player
+     next games.
 
    Enable **Anonymous sign-ins** in Supabase Auth (Dashboard > Authentication >
    Providers, or Management API) so guests and joiners get a stable `auth.uid`.
