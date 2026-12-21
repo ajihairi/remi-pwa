@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Remi Score Keeper">
+  <rect width="512" height="512" fill="#14532D"/>
+  <rect x="78" y="86" width="330" height="356" rx="40" fill="#1A1612" opacity="0.35" transform="rotate(9 243 264)"/>
+  <rect x="118" y="84" width="316" height="348" rx="38" fill="#C99700" stroke="#1A1612" stroke-width="14" transform="rotate(-7 276 258)"/>
+  <rect x="86" y="68" width="316" height="376" rx="38" fill="#F3EADA" stroke="#1A1612" stroke-width="16" transform="rotate(3 244 256)"/>
+  <g transform="rotate(3 244 256)">
+    <rect x="112" y="102" width="30" height="30" rx="6" fill="#C99700" transform="rotate(45 127 117)"/>
+    <rect x="346" y="380" width="30" height="30" rx="6" fill="#C99700" transform="rotate(45 361 395)"/>
+    <path d="M244 390 C 166 336 106 284 106 222 C 106 174 143 138 187 138 C 215 138 236 153 244 172 C 252 153 273 138 301 138 C 345 138 382 174 382 222 C 382 284 322 336 244 390 Z" fill="#D7263D" stroke="#1A1612" stroke-width="14" stroke-linejoin="round"/>
+    <path d="M244 176 C 248 160 260 148 276 142" fill="none" stroke="#F3EADA" stroke-width="12" stroke-linecap="round" opacity="0.75"/>
+  </g>
+</svg>
