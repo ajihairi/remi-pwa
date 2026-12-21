@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { RoundInputSheet } from './RoundInputSheet';
 
 const players = [
@@ -44,5 +45,54 @@ describe('RoundInputSheet previous round score hints', () => {
 
     expect(screen.getByText('Kursi 1')).toBeInTheDocument();
     expect(screen.getByText('Kursi 2')).toBeInTheDocument();
+  });
+
+  it('shows current standings sorted by total inside the sheet', () => {
+    render(
+      <RoundInputSheet
+        players={players}
+        scoreMode="free"
+        roundNumber={2}
+        currentTotals={{ 'gp-1': 100, 'gp-2': 250 }}
+        saving={false}
+        serverError={null}
+        onSubmit={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('Klasemen total saat ini')).toBeInTheDocument();
+    const items = screen.getAllByRole('listitem');
+    expect(items[0]).toHaveTextContent('Budi');
+    expect(items[0]).toHaveTextContent('250');
+    expect(items[1]).toHaveTextContent('Ayu');
+    expect(items[1]).toHaveTextContent('100');
+  });
+
+  it('toggles the sign of the score with the ± button for negative input', async () => {
+    const user = userEvent.setup();
+    render(
+      <RoundInputSheet
+        players={players}
+        scoreMode="free"
+        roundNumber={1}
+        saving={false}
+        serverError={null}
+        onSubmit={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const input = screen.getByRole('textbox', { name: /Ayu/ });
+    await user.type(input, '500');
+    expect(input).toHaveValue('500');
+
+    const signButton = screen.getByRole('button', {
+      name: 'Balik tanda skor Ayu',
+    });
+    await user.click(signButton);
+    expect(input).toHaveValue('-500');
+    await user.click(signButton);
+    expect(input).toHaveValue('500');
   });
 });

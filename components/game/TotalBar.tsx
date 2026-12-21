@@ -28,7 +28,10 @@ export function TotalBar({
   targetScore,
   winnerIds = [],
 }: TotalBarProps) {
-  const sortedPlayers = [...players].sort((a, b) => a.seat - b.seat);
+  const sortedPlayers = [...players].sort(
+    (a, b) =>
+      (totals[b.id] ?? 0) - (totals[a.id] ?? 0) || a.seat - b.seat,
+  );
   const winners = new Set(winnerIds);
 
   if (sortedPlayers.length === 0) return null;
@@ -36,18 +39,18 @@ export function TotalBar({
   return (
     <section
       aria-label="Total skor pemain"
-      className="sticky top-0 z-20 border-y-2 border-ink bg-paper/95 px-4 py-2 backdrop-blur"
+      className="sticky top-0 z-20 border-y-2 border-ink bg-paper/95 px-4 py-1.5 backdrop-blur"
     >
       <div className="flex items-center justify-between gap-2">
-        <h2 className="font-mono text-[10px] font-bold uppercase tracking-[0.22em] text-muted">
+        <h2 className="font-mono text-[9px] font-bold uppercase tracking-[0.22em] text-muted">
           Total
         </h2>
-        <span className="font-mono text-[10px] font-semibold text-muted">
+        <span className="font-mono text-[9px] font-semibold text-muted">
           Target {targetScore}
         </span>
       </div>
       <div
-        className="mt-1.5 grid gap-1.5"
+        className="mt-1 grid gap-1"
         style={{
           gridTemplateColumns: `repeat(${sortedPlayers.length}, minmax(0, 1fr))`,
         }}
@@ -61,33 +64,33 @@ export function TotalBar({
           return (
             <div
               key={player.id}
-              className={`min-w-0 rounded-xl border-2 px-2 py-1.5 ${
+              className={`min-w-0 rounded-lg border-2 px-1.5 py-1 ${
                 isWinner
                   ? 'border-gold bg-gold/15'
                   : 'border-ink/25 bg-white/80'
               }`}
             >
-              <div className="flex min-w-0 items-center gap-1.5">
+              <div className="flex min-w-0 items-center gap-1">
                 <span
                   aria-hidden="true"
-                  className={`h-2.5 w-2.5 shrink-0 rounded-full border border-ink ${color.dot}`}
+                  className={`h-2 w-2 shrink-0 rounded-full border border-ink ${color.dot}`}
                 />
                 <span
-                  className="min-w-0 truncate text-[11px] font-bold leading-tight text-ink"
+                  className="min-w-0 truncate text-[10px] font-bold leading-tight text-ink"
                   title={player.display_name}
                 >
                   {player.display_name}
                 </span>
               </div>
               <p
-                className="mt-1 font-mono text-base font-bold leading-none tabular-nums text-ink"
+                className="mt-0.5 font-mono text-sm font-bold leading-none tabular-nums text-ink"
                 aria-label={`Total ${player.display_name}: ${total} dari target ${targetScore}`}
               >
                 {total}
               </p>
               <div
                 aria-hidden="true"
-                className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-ink/10"
+                className="mt-1 h-1 w-full overflow-hidden rounded-full bg-ink/10"
               >
                 <div
                   className={`h-full rounded-full transition-[width] duration-300 motion-reduce:transition-none ${color.bar}`}

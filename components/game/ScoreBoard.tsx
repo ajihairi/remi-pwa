@@ -27,6 +27,7 @@ import { useGameRealtime } from '@/lib/hooks/useGameRealtime';
 import { GameHeader, type SyncState } from './GameHeader';
 import { Lobby } from './Lobby';
 import { TotalBar } from './TotalBar';
+import { StandingsPanel } from './StandingsPanel';
 import { RoundList } from './RoundList';
 import { RoundInputSheet } from './RoundInputSheet';
 import { TieDialog } from './TieDialog';
@@ -46,6 +47,12 @@ interface ResultRow {
 }
 
 function errorMessage(error: unknown): string {
+  if (error instanceof TypeError) {
+    // Browser fetch failures surface as TypeError ("Load failed" on Safari,
+    // "Failed to fetch" on Chrome) when the connection drops or times out.
+    if (typeof console !== 'undefined') console.error(error);
+    return 'Koneksi ke server lambat atau terputus. Coba lagi.';
+  }
   return error instanceof Error
     ? error.message
     : 'Terjadi kesalahan. Coba lagi.';
@@ -386,6 +393,11 @@ export function ScoreBoard({ gameId }: { gameId: string }) {
   }, [gameId]);
 
   const scheduleRealtimeRefresh = useCallback(() => {
+    // Host actions refresh the bundle themselves after the RPC resolves;
+    // skip redundant realtime-triggered refetches while one is in flight.
+    if (savingRef.current || finishingRef.current || undoingRef.current) {
+      return;
+    }
     setSyncState('syncing');
     if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
     refreshTimerRef.current = setTimeout(() => {
@@ -958,6 +970,13 @@ export function ScoreBoard({ gameId }: { gameId: string }) {
               resets={resets}
             />
 
+            <StandingsPanel
+              players={players}
+              totals={totals}
+              targetScore={targetScore}
+              winnerIds={winnerIds}
+            />
+
             {isHost && game.status === 'active' ? (
               <section
                 aria-labelledby="host-actions-heading"
@@ -1040,6 +1059,7 @@ export function ScoreBoard({ gameId }: { gameId: string }) {
           roundNumber={nextRoundNumber}
           previousRoundNumber={lastRound?.round_number ?? null}
           previousScores={previousRoundScores}
+          currentTotals={totals}
           saving={saving}
           serverError={sheetError}
           onSubmit={(payload) => {

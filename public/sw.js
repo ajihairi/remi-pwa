@@ -1,5 +1,5 @@
 /* Remi Score Keeper service worker: offline shell + static asset cache. */
-const CACHE_NAME = 'remi-static-v1';
+const CACHE_NAME = 'remi-static-v2';
 const OFFLINE_URL = '/offline';
 const PRECACHE_URLS = [
   '/',

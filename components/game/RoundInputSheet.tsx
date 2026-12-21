@@ -17,6 +17,7 @@ interface RoundInputSheetProps {
   roundNumber: number;
   previousRoundNumber?: number | null;
   previousScores?: Record<string, number>;
+  currentTotals?: Record<string, number>;
   saving: boolean;
   serverError: string | null;
   onSubmit: (payload: RoundPayloadScore[]) => void;
@@ -30,7 +31,7 @@ const secondaryButtonClass =
   'inline-flex min-h-12 w-full items-center justify-center rounded-2xl border-2 border-ink bg-white px-4 py-3 text-base font-bold text-ink shadow-[3px_3px_0_0_#1A1612] transition active:translate-x-0.5 active:translate-y-0.5 active:shadow-none disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none';
 
 const stepperButtonClass =
-  'inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border-2 border-ink bg-white font-mono text-xl font-bold leading-none text-ink shadow-[2px_2px_0_0_#1A1612] transition active:translate-x-0.5 active:translate-y-0.5 active:shadow-none disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none';
+  'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-2 border-ink bg-white font-mono text-lg font-bold leading-none text-ink shadow-[2px_2px_0_0_#1A1612] transition active:translate-x-0.5 active:translate-y-0.5 active:shadow-none disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none';
 
 export function RoundInputSheet({
   players,
@@ -38,6 +39,7 @@ export function RoundInputSheet({
   roundNumber,
   previousRoundNumber = null,
   previousScores = {},
+  currentTotals = {},
   saving,
   serverError,
   onSubmit,
@@ -69,6 +71,20 @@ export function RoundInputSheet({
     if (saving) return;
     const current = rawInputs[player.id] ?? '';
     setValue(player.id, adjustScoreInput(current, direction, scoreMode));
+  }
+
+  function toggleSign(player: RoundPlayer) {
+    if (saving) return;
+    const current = (rawInputs[player.id] ?? '').trim();
+    if (current === '' || current === '-') {
+      setValue(player.id, '');
+      return;
+    }
+    if (current.startsWith('-')) {
+      setValue(player.id, current.slice(1));
+    } else {
+      setValue(player.id, `-${current}`);
+    }
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -181,6 +197,54 @@ export function RoundInputSheet({
           </div>
         ) : null}
 
+        <section
+          aria-labelledby="sheet-standings-heading"
+          className="mb-4 rounded-2xl border-2 border-ink bg-white/75 p-3 shadow-[2px_2px_0_0_#1A1612]"
+        >
+          <div className="flex items-baseline justify-between gap-2">
+            <h3
+              id="sheet-standings-heading"
+              className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-muted"
+            >
+              Klasemen total saat ini
+            </h3>
+          </div>
+          <ol className="mt-2 flex flex-col gap-1">
+            {[...sortedPlayers]
+              .sort(
+                (a, b) =>
+                  (currentTotals[b.id] ?? 0) - (currentTotals[a.id] ?? 0) ||
+                  a.seat - b.seat,
+              )
+              .map((player, index) => {
+                const color = playerColor(player.seat);
+                return (
+                  <li
+                    key={player.id}
+                    className="flex min-w-0 items-center gap-2 text-xs"
+                  >
+                    <span className="w-4 shrink-0 text-center font-mono text-[10px] font-bold text-muted">
+                      {index + 1}
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      className={`h-2 w-2 shrink-0 rounded-full border border-ink ${color.dot}`}
+                    />
+                    <span
+                      className="min-w-0 flex-1 truncate font-semibold text-ink"
+                      title={player.display_name}
+                    >
+                      {player.display_name}
+                    </span>
+                    <span className="shrink-0 font-mono text-xs font-bold tabular-nums text-ink">
+                      {currentTotals[player.id] ?? 0}
+                    </span>
+                  </li>
+                );
+              })}
+          </ol>
+        </section>
+
         <form onSubmit={handleSubmit} noValidate>
           <div className="flex flex-col gap-4">
             {sortedPlayers.map((player) => {
@@ -213,7 +277,7 @@ export function RoundInputSheet({
                     )}
                   </label>
 
-                  <div className="mt-1.5 flex items-center gap-2">
+                  <div className="mt-1.5 flex items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => handleStep(player, -1)}
@@ -222,6 +286,15 @@ export function RoundInputSheet({
                       className={stepperButtonClass}
                     >
                       <span aria-hidden="true">−</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleSign(player)}
+                      disabled={saving}
+                      aria-label={`Balik tanda skor ${player.display_name}`}
+                      className={stepperButtonClass}
+                    >
+                      <span aria-hidden="true">±</span>
                     </button>
                     <input
                       id={inputId}
