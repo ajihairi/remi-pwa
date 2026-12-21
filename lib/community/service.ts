@@ -114,8 +114,21 @@ function mapRpcError(error: QueryError, fallback: string): Error {
   switch (message) {
     case 'not_authenticated':
       return new Error('Masuk terlebih dahulu untuk melanjutkan.');
+    case 'registered_account_required':
+      return new Error(
+        'Akun terdaftar diperlukan untuk mengelola komunitas.',
+      );
     case 'community_not_found':
       return new Error('Komunitas tidak ditemukan. Periksa kode undangan.');
+    case 'community_name_required':
+      return new Error('Nama komunitas wajib diisi.');
+    case 'community_name_too_long':
+      return new Error(
+        `Nama komunitas maksimal ${MAX_COMMUNITY_NAME_LENGTH} karakter.`,
+      );
+    case 'invalid_slug':
+    case 'invalid_invite_code':
+      return new Error('Gagal membuat komunitas. Coba lagi.');
     case 'roster_not_found':
       return new Error('Pemain roster tidak ditemukan.');
     case 'not_community_owner':
@@ -151,7 +164,7 @@ async function getRegisteredUserId(client: CommunityClient): Promise<string> {
     throw new Error('Sesi tidak ditemukan. Masuk terlebih dahulu.');
   }
   if (user.is_anonymous === true) {
-    throw new Error('Akun terdaftar diperlukan untuk membuat komunitas.');
+    throw new Error('Akun terdaftar diperlukan untuk mengelola komunitas.');
   }
 
   return user.id;
@@ -171,23 +184,18 @@ export async function createCommunity(
     );
   }
 
-  const userId = await getRegisteredUserId(client);
+  await getRegisteredUserId(client);
   const slug = `${slugifyCommunityName(trimmed)}-${randomChars(
     SLUG_SUFFIX_LENGTH,
     SLUG_SUFFIX_ALPHABET,
   )}`;
   const inviteCode = randomChars(INVITE_CODE_LENGTH, INVITE_CODE_ALPHABET);
 
-  const { data: community, error } = await client
-    .from('communities')
-    .insert({
-      name: trimmed,
-      slug,
-      owner_id: userId,
-      invite_code: inviteCode,
-    })
-    .select()
-    .single();
+  const { data: community, error } = await client.rpc('create_community', {
+    p_name: trimmed,
+    p_slug: slug,
+    p_invite_code: inviteCode,
+  });
 
   if (error) {
     if (error.code === '23505') {
@@ -195,22 +203,10 @@ export async function createCommunity(
         'Gagal membuat komunitas karena bentrok. Coba lagi.',
       );
     }
-    throw new Error(error.message || 'Gagal membuat komunitas.');
+    throw mapRpcError(error, 'Gagal membuat komunitas.');
   }
   if (!community) {
     throw new Error('Gagal membuat komunitas: data tidak tersedia.');
-  }
-
-  const { error: memberError } = await client.from('community_members').insert({
-    community_id: (community as Community).id,
-    user_id: userId,
-    role: 'owner',
-  });
-
-  if (memberError) {
-    throw new Error(
-      memberError.message || 'Gagal menambahkan pemilik ke komunitas.',
-    );
   }
 
   return community as Community;
@@ -224,6 +220,8 @@ export async function joinCommunityByCode(
   if (!trimmed) {
     throw new Error('Kode undangan wajib diisi.');
   }
+
+  await getRegisteredUserId(client);
 
   const { data, error } = await client.rpc('join_community_by_code', {
     p_invite_code: trimmed.toUpperCase(),
@@ -246,6 +244,8 @@ export async function addRosterPlayer(
 ): Promise<CommunityPlayer> {
   const nameError = validateRosterNameRaw(displayName);
   if (nameError) throw new Error(nameError);
+
+  await getRegisteredUserId(client);
 
   const { data, error } = await client
     .from('community_players')
@@ -274,6 +274,8 @@ export async function renameRosterPlayer(
   const nameError = validateRosterNameRaw(displayName);
   if (nameError) throw new Error(nameError);
 
+  await getRegisteredUserId(client);
+
   const { data, error } = await client
     .from('community_players')
     .update({ display_name: displayName.trim() })
@@ -295,6 +297,8 @@ export async function removeRosterPlayer(
   client: CommunityClient,
   rosterId: string,
 ): Promise<void> {
+  await getRegisteredUserId(client);
+
   const { error } = await client
     .from('community_players')
     .delete()
@@ -310,6 +314,8 @@ export async function linkRosterToMember(
   rosterId: string,
   userId: string,
 ): Promise<CommunityPlayer> {
+  await getRegisteredUserId(client);
+
   const { data, error } = await client.rpc('link_roster_entry', {
     p_roster_id: rosterId,
     p_user_id: userId,
@@ -329,6 +335,8 @@ export async function claimRosterEntry(
   client: CommunityClient,
   rosterId: string,
 ): Promise<CommunityPlayer> {
+  await getRegisteredUserId(client);
+
   const { data, error } = await client.rpc('claim_roster_entry', {
     p_roster_id: rosterId,
   });

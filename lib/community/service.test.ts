@@ -167,11 +167,10 @@ describe('validateRosterName', () => {
 });
 
 describe('createCommunity', () => {
-  it('inserts community with slug + invite code then owner membership', async () => {
-    const { client, calls, getUser } = createFakeClient({
-      tables: {
-        communities: { data: community, error: null },
-        community_members: { data: null, error: null },
+  it('calls create_community RPC with generated slug and invite code (no direct inserts)', async () => {
+    const { client, calls, rpcCalls, getUser } = createFakeClient({
+      rpc: {
+        create_community: { data: community, error: null },
       },
     });
 
@@ -179,50 +178,62 @@ describe('createCommunity', () => {
 
     expect(result).toEqual(community);
     expect(getUser).toHaveBeenCalledTimes(1);
-
-    const inserts = callsFor(calls, 'communities', 'insert');
-    expect(inserts).toHaveLength(1);
-    const payload = inserts[0].args[0] as Record<string, unknown>;
-    expect(payload.name).toBe('Kopjan Rumah');
-    expect(payload.owner_id).toBe('user-1');
-    expect(payload.slug).toMatch(/^kopjan-rumah-[a-z0-9]{6}$/);
-    expect(payload.invite_code).toMatch(/^[A-Z0-9]{8}$/);
-    expect(callsFor(calls, 'communities', 'select')).toHaveLength(1);
-    expect(callsFor(calls, 'communities', 'single')).toHaveLength(1);
-
-    const memberInserts = callsFor(calls, 'community_members', 'insert');
-    expect(memberInserts).toHaveLength(1);
-    expect(memberInserts[0].args[0]).toEqual({
-      community_id: 'comm-1',
-      user_id: 'user-1',
-      role: 'owner',
-    });
+    expect(calls).toHaveLength(0);
+    expect(rpcCalls).toHaveLength(1);
+    expect(rpcCalls[0].fn).toBe('create_community');
+    const args = rpcCalls[0].args;
+    expect(args.p_name).toBe('Kopjan Rumah');
+    expect(args.p_slug).toMatch(/^kopjan-rumah-[a-z0-9]{6}$/);
+    expect(args.p_invite_code).toMatch(/^[A-Z0-9]{8}$/);
   });
 
   it('rejects empty community name without touching the database', async () => {
-    const { client, calls } = createFakeClient();
+    const { client, calls, rpcCalls } = createFakeClient();
 
     await expect(createCommunity(client, '   ')).rejects.toThrow(/nama/i);
     expect(calls).toHaveLength(0);
+    expect(rpcCalls).toHaveLength(0);
   });
 
-  it('rejects anonymous accounts', async () => {
-    const { client, calls } = createFakeClient({
+  it('rejects anonymous accounts before calling RPC', async () => {
+    const { client, calls, rpcCalls } = createFakeClient({
       user: { id: 'anon-1', is_anonymous: true },
     });
 
     await expect(createCommunity(client, 'Kopjan')).rejects.toThrow(/akun terdaftar/i);
     expect(calls).toHaveLength(0);
+    expect(rpcCalls).toHaveLength(0);
   });
 
-  it('throws when community insert fails', async () => {
+  it('maps duplicate slug/code RPC error to friendly retry message', async () => {
     const { client } = createFakeClient({
-      tables: {
-        communities: { data: null, error: { message: 'duplicate key value', code: '23505' } },
+      rpc: {
+        create_community: {
+          data: null,
+          error: { message: 'duplicate key value', code: '23505' },
+        },
       },
     });
 
-    await expect(createCommunity(client, 'Kopjan')).rejects.toThrow();
+    await expect(createCommunity(client, 'Kopjan')).rejects.toThrow(/bentrok/i);
+  });
+
+  it('maps RPC validation errors and fallback message', async () => {
+    const { client } = createFakeClient({
+      rpc: {
+        create_community: { data: null, error: { message: 'community_name_too_long' } },
+      },
+    });
+    await expect(createCommunity(client, 'Kopjan')).rejects.toThrow(/maksimal 60/i);
+
+    const fallback = createFakeClient({
+      rpc: {
+        create_community: { data: null, error: { message: 'unexpected failure' } },
+      },
+    });
+    await expect(createCommunity(fallback.client, 'Kopjan')).rejects.toThrow(
+      'unexpected failure',
+    );
   });
 });
 
@@ -246,6 +257,24 @@ describe('joinCommunityByCode', () => {
     const { client, rpcCalls } = createFakeClient();
 
     await expect(joinCommunityByCode(client, '   ')).rejects.toThrow(/kode/i);
+    expect(rpcCalls).toHaveLength(0);
+  });
+
+  it('rejects anonymous accounts before calling RPC', async () => {
+    const { client, rpcCalls } = createFakeClient({
+      user: { id: 'anon-1', is_anonymous: true },
+    });
+
+    await expect(joinCommunityByCode(client, 'KOPJAN01')).rejects.toThrow(
+      /akun terdaftar/i,
+    );
+    expect(rpcCalls).toHaveLength(0);
+  });
+
+  it('rejects missing session before calling RPC', async () => {
+    const { client, rpcCalls } = createFakeClient({ user: null });
+
+    await expect(joinCommunityByCode(client, 'KOPJAN01')).rejects.toThrow(/sesi/i);
     expect(rpcCalls).toHaveLength(0);
   });
 
@@ -293,6 +322,17 @@ describe('addRosterPlayer', () => {
     expect(calls).toHaveLength(0);
   });
 
+  it('rejects anonymous accounts before inserting', async () => {
+    const { client, calls } = createFakeClient({
+      user: { id: 'anon-1', is_anonymous: true },
+    });
+
+    await expect(addRosterPlayer(client, 'comm-1', 'Budi')).rejects.toThrow(
+      /akun terdaftar/i,
+    );
+    expect(calls).toHaveLength(0);
+  });
+
   it('maps unique violation to duplicate name message', async () => {
     const { client } = createFakeClient({
       tables: {
@@ -336,6 +376,17 @@ describe('renameRosterPlayer', () => {
     await expect(renameRosterPlayer(client, 'roster-1', '  ')).rejects.toThrow(/nama/i);
     expect(calls).toHaveLength(0);
   });
+
+  it('rejects anonymous accounts before updating', async () => {
+    const { client, calls } = createFakeClient({
+      user: { id: 'anon-1', is_anonymous: true },
+    });
+
+    await expect(renameRosterPlayer(client, 'roster-1', 'Budi')).rejects.toThrow(
+      /akun terdaftar/i,
+    );
+    expect(calls).toHaveLength(0);
+  });
 });
 
 describe('removeRosterPlayer', () => {
@@ -352,6 +403,17 @@ describe('removeRosterPlayer', () => {
     const eqs = callsFor(calls, 'community_players', 'eq');
     expect(eqs).toHaveLength(1);
     expect(eqs[0].args).toEqual(['id', 'roster-1']);
+  });
+
+  it('rejects anonymous accounts before deleting', async () => {
+    const { client, calls } = createFakeClient({
+      user: { id: 'anon-1', is_anonymous: true },
+    });
+
+    await expect(removeRosterPlayer(client, 'roster-1')).rejects.toThrow(
+      /akun terdaftar/i,
+    );
+    expect(calls).toHaveLength(0);
   });
 
   it('throws when delete fails', async () => {
@@ -388,6 +450,17 @@ describe('linkRosterToMember', () => {
         args: { p_roster_id: 'roster-1', p_user_id: 'user-2' },
       },
     ]);
+  });
+
+  it('rejects anonymous accounts before calling link RPC', async () => {
+    const { client, rpcCalls } = createFakeClient({
+      user: { id: 'anon-1', is_anonymous: true },
+    });
+
+    await expect(linkRosterToMember(client, 'roster-1', 'user-2')).rejects.toThrow(
+      /akun terdaftar/i,
+    );
+    expect(rpcCalls).toHaveLength(0);
   });
 
   it('maps not_community_member error', async () => {
@@ -430,6 +503,17 @@ describe('claimRosterEntry', () => {
     expect(rpcCalls).toEqual([
       { fn: 'claim_roster_entry', args: { p_roster_id: 'roster-1' } },
     ]);
+  });
+
+  it('rejects anonymous accounts before calling claim RPC', async () => {
+    const { client, rpcCalls } = createFakeClient({
+      user: { id: 'anon-1', is_anonymous: true },
+    });
+
+    await expect(claimRosterEntry(client, 'roster-1')).rejects.toThrow(
+      /akun terdaftar/i,
+    );
+    expect(rpcCalls).toHaveLength(0);
   });
 
   it('maps already_claimed error', async () => {

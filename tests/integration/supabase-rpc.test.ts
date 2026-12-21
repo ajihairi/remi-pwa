@@ -397,6 +397,32 @@ describeIf('Supabase RPCs and RLS (integration)', () => {
   );
 
   it(
+    'create_community RPC rejects anonymous callers atomically',
+    async () => {
+      const slug = `anon-community-${runId}-${suffix().toLowerCase()}`;
+      const result = await A.client.rpc('create_community', {
+        p_name: `Anon Community ${runId}`,
+        p_slug: slug,
+        p_invite_code: `ANON${suffix()}`,
+      });
+      expect(result.error?.message).toContain('registered_account_required');
+
+      // No orphan community or owner membership row was left behind.
+      const check = await A.client.from('communities').select('id').eq('slug', slug);
+      expect(check.error).toBeNull();
+      expect(check.data).toEqual([]);
+
+      const blank = await A.client.rpc('create_community', {
+        p_name: '   ',
+        p_slug: slug,
+        p_invite_code: `ANON${suffix()}`,
+      });
+      expect(blank.error?.message).toContain('registered_account_required');
+    },
+    TIMEOUT
+  );
+
+  it(
     'direct round/result writes are blocked and leaderboard is isolated to members',
     async () => {
       // Direct write to rounds denied by missing privilege/policy.
