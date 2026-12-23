@@ -1,0 +1,31 @@
+name: Supabase keep-alive
+
+on:
+  schedule:
+    # Daily at 03:00 UTC (10:00 WIB) so the free Supabase project never hits
+    # the 7-day inactivity pause.
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  touch-supabase:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Sign in anonymous + query database
+        env:
+          SUPABASE_URL: https://ipznjysjxcvtjawlohic.supabase.co
+          # Publishable key is safe for client/build use (protected by RLS).
+          SUPABASE_PUBLISHABLE_KEY: sb_publishable_xhfTM6vJoBE8p0yhVhvATQ_r4Zq4U3_
+        run: |
+          set -euo pipefail
+          token=$(curl -sS -X POST "$SUPABASE_URL/auth/v1/signup" \
+            -H "apikey: $SUPABASE_PUBLISHABLE_KEY" \
+            -H "Content-Type: application/json" \
+            -d '{}' | python3 -c 'import sys, json; print(json.load(sys.stdin)["access_token"])')
+          curl -fsS "$SUPABASE_URL/rest/v1/games?select=id&limit=1" \
+            -H "apikey: $SUPABASE_PUBLISHABLE_KEY" \
+            -H "Authorization: Bearer $token" > /dev/null
+          echo "Supabase touched at $(date -u +%FT%TZ)"
